@@ -409,7 +409,7 @@ public sealed partial class XenogearsCombatRules
         }
         // 8009d2b4..8009d300: after a failed cast (800d2dc4) an ether record's nonzero amount is divided by three.
         if(battle.EtherCastFailed && ether && amount!=0)amount/=3;
-        packet.Amount=Math.Clamp(amount,0,9999);
+        packet.Amount=Math.Clamp(amount,0,battle.GearDamageCap);
         if(packet.Type==0 && (flags&0x800)!=0)
         {
             GearStatus(world,target,ref packet,unchecked((sbyte)aGear.WeaponAccuracy0),aGear.WeaponStatusChance0,aGear.WeaponStatusMask0,5,out error);

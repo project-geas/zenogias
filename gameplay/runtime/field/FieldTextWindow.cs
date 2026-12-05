@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 
 namespace Xeno.Field;
@@ -55,6 +56,20 @@ public sealed class FieldTextWindow
     /// <summary>+0x68 characters per frame, +0x69 this frame's, +0x6a the saved rate; +0x6b why it stopped (1 end, 2 page,
     /// 3 key); +0x6c end once the timer runs out; +0x6d (0f 0b); +0x6e the highlighted line (0xff none).</summary>
     public byte Speed = 1, FrameSpeed = 1, SavedSpeed, Stop, EndPending, Mark, Highlight = 0xff;
+    /// <summary>Optional constant characters-per-frame override read from patched boot executables (80034964: ori $v0, $zero, N).</summary>
+    public byte? SpeedOverride;
+
+    /// <summary>80034964 in the boot executable: retail holds <c>lbu $v0, 0x68($s0)</c> (92020068); fast/instant text patches
+    /// replace it with <c>ori $v0, $zero, N</c> (340200NN).</summary>
+    public static byte? ReadSpeedOverride(byte[] executable)
+    {
+        if (executable.Length < 0x800) return null;
+        uint load = BinaryPrimitives.ReadUInt32LittleEndian(executable.AsSpan(0x18));
+        long at = 0x800L + 0x80034964u - load;
+        if (at < 0 || at + 4 > executable.Length) return null;
+        uint word = BinaryPrimitives.ReadUInt32LittleEndian(executable.AsSpan((int)at));
+        return (word & 0xffff0000u) == 0x34020000u ? (byte)(word & 0xffu) : null;
+    }
     /// <summary>+0x70..+0x7c: the number registers (variables 0x16/0x18/0x1a/0x1c at 8007f9c8).</summary>
     public readonly int[] Numbers = new int[4];
     /// <summary>+0x80: the item selector 0f 04 reads (the low half of variable 0x1c).</summary>
@@ -166,7 +181,8 @@ public sealed class FieldTextWindow
             if (SavedSpeed != 0) { Speed = SavedSpeed; SavedSpeed = 0; }
             DelayReload = 0; Delay = 0; FrameSpeed = Speed;
         }
-        FrameSpeed = (byte)((Flags & 0x100) != 0 ? Speed * 3 : Speed);
+        int baseSpeed = SpeedOverride ?? Speed;
+        FrameSpeed = (byte)((Flags & 0x100) != 0 ? Math.Min(255, baseSpeed * 3) : baseSpeed);
         if ((Flags & 0x40) != 0 && (Flags & 8) == 0) Flags = (ushort)((Flags & 0xffbf) | 0x20);
         if ((Flags & 0x20) != 0)
         {

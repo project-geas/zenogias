@@ -200,7 +200,7 @@ public sealed class XenoApp : IGameApp
         {
             _onMovieFinished = EnterTitleField;
             _host.SetStageLayout(showVideo: false, show2DScreen: false, showNotice: false, showFrame: true, showField: false, showScenePicture: false);
-            _moviePlayer.Play(ActiveDisc.Movie(boot.MovieFile));
+            _moviePlayer.Play(ActiveDisc.Movie(boot.MovieFile), XenoMovieSubtitles.TryLoad(ActiveDisc, boot.MovieFile));
             return;
         }
         EnterTitleField();
@@ -215,7 +215,7 @@ public sealed class XenoApp : IGameApp
         {
             _onMovieFinished = () => EnterField(4, 0);
             _host.SetStageLayout(showVideo: false, show2DScreen: false, showNotice: false, showFrame: true, showField: false, showScenePicture: false);
-            _moviePlayer.Play(ActiveDisc.Movie(15));
+            _moviePlayer.Play(ActiveDisc.Movie(15), XenoMovieSubtitles.TryLoad(ActiveDisc, 15));
             return;
         }
         EnterField(4, 0);
@@ -273,7 +273,7 @@ public sealed class XenoApp : IGameApp
             {
                 _onMovieFinished = ReturnToField;
                 _host.SetStageLayout(showVideo: false, show2DScreen: false, showNotice: false, showFrame: true, showField: false, showScenePicture: false);
-                _moviePlayer.Play(ActiveDisc.Movie(movieFile));
+                _moviePlayer.Play(ActiveDisc.Movie(movieFile), XenoMovieSubtitles.TryLoad(ActiveDisc, movieFile));
                 return;
             }
             ReturnToField();

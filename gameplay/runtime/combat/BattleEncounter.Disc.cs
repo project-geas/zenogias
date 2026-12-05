@@ -41,6 +41,8 @@ public sealed partial class BattleEncounter
         using var document=BattleEncounterSource.Build(disc,field,encounters,formation,LiveFighters(world,(source.Flags&BattleEncounterSource.EscortFlag)!=0),entry==null?null:entry.Byte);
         var script=new EnemyAiScript(disc.DirectoryFile(BattleSource.EnemyDirectory,source.EnemySet*2));
         var encounter=new BattleEncounter(world,document.RootElement,commands??new(new XenogearsCombatRules()),script);
+        var overlay=new BattleOverlayTables(disc);
+        encounter.State.FootDamageCap=overlay.FootDamageCap;encounter.State.GearDamageCap=overlay.GearDamageCap;
         if (DiscEvent(disc,source) is { } battleEvent) encounter.InstallEvent(battleEvent.Program,battleEvent.Messages);
         return encounter;
     }

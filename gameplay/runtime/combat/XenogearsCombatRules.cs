@@ -1174,7 +1174,7 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
             else packet.Type = 2;
             // 800955f0..8009563c: after a failed cast (800d2dc4) an ether record's nonzero amount is divided by three.
             if (battle.EtherCastFailed && ether && amount != 0) amount /= 3;
-            packet.Amount = Math.Min(9999, amount);
+            packet.Amount = Math.Min(battle.FootDamageCap, amount);
             return CommandResult.Success;
         }
         if (arguments.Operation is CombatOperation.Drain or CombatOperation.PostAttack)

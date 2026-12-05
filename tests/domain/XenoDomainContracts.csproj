@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="TextReplacementContracts.cs" />
+    <Compile Include="PerfectWorksContracts.cs" />
     <Compile Include="TextPackContracts.cs" />
     <Compile Include="FootResourceAdmissionContracts.cs" />
     <Compile Include="GearComponentEtherContracts.cs" />

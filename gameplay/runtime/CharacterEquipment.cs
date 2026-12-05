@@ -87,9 +87,10 @@ public sealed class CharacterEquipmentCatalog
             Math.Min(member.Ether+member.EtherBonus,250),Math.Min(member.EtherDefence+member.EtherDefenceBonus,250),agility>20?16:agility);
     }
 
-    /// <summary>801d78b8: the body weight in pounds as (whole, tenth).</summary>
-    public static (int Whole,int Tenth) Weight(CharacterState member)
+    /// <summary>801d78b8: the body weight as (whole, tenth), in pounds (retail) or kilograms when the menu overlay's conversion is patched out.</summary>
+    public static (int Whole,int Tenth) Weight(CharacterState member,bool metric=false)
     {
+        if (metric) return (member.WeightBase+member.WeightExtra,member.WeightTenths);
         int pounds=((member.WeightBase+member.WeightExtra)*10+member.WeightTenths)*22&0xffff;
         return (pounds/100,pounds%100/10);
     }

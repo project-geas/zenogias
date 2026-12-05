@@ -45,6 +45,7 @@ public sealed partial class PortableBattleStage : IDisposable
     private int _framedMask = int.MinValue;
     private double _accum;
     private bool _disposed;
+    private readonly bool _battleFlashesDisabled;
 
     public int Formation { get; }
     public PsxVram Vram { get; } = new();
@@ -113,7 +114,9 @@ public sealed partial class PortableBattleStage : IDisposable
         Span<int> partyIds = stackalloc int[3];
         for (int i = 0; i < 3; i++) { int id = world.PartyIdentity(i); partyIds[i] = id is >= 0 and < 11 ? id : -1; }
         _hudSource = BattleHudSource.Load(disc, Vram, partyIds);
-        _hitTables = new BattleHitTables(new BattleOverlayTables(disc));
+        var battleOverlay = new BattleOverlayTables(disc);
+        _battleFlashesDisabled = battleOverlay.BattleFlashesDisabled;
+        _hitTables = new BattleHitTables(battleOverlay);
         _hud = new BattleHudFrame(_hudSource)
         {
             Labels = _hudSource.Labels(),
@@ -148,6 +151,7 @@ public sealed partial class PortableBattleStage : IDisposable
 
     private void OnBattleFade(int mode, int red, int green, int blue, int duration)
     {
+        if (_battleFlashesDisabled && mode is 1 or 3) return;
         var (blend, gain, alpha) = mode switch
         {
             0 => (PortableScreenBlend.Mix, 1f, 0.5f),

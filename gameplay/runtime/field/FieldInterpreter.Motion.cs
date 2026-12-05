@@ -171,7 +171,7 @@ public sealed partial class FieldInterpreter
         if ((entity.Flags0 & 0x1000000) != 0) return;
         int direction = (short)actor.Direction;
         int animation = 1;
-        if ((entity.Flags0 & 0x4000) != 0 && (Host.Buttons & 0x40) != 0 && Host.PlayerControlTicked) animation = 2;   // 800afe9c, 800adb68
+        if ((entity.Flags0 & 0x4000) != 0 && (((Host.Buttons & 0x40) != 0) ^ Host.InvertRunButton) && Host.PlayerControlTicked) animation = 2;   // 800afe9c, 800adb68
         if ((entity.Flags0 & 0x1800) != 0 && (short)actor.Animation != animation && (short)actor.Animation is 1 or 2) animation = (short)actor.Animation;
         if (actor.Counter3 >= 9) actor.Counter3--;                                   // +0xe3
         bool moving = actor.Motion40 != default || StillCheck(index) == -1;           // 8008492c

@@ -46,8 +46,8 @@ public sealed partial class XenoSound : Xeno.Field.IFieldSound, Xeno.Media.ICdVo
     {
         _disc = disc; Driver = driver;
         byte[] overlay = XenoDisc.Unpack(File(BootDirectory, 14));
-        if (!Convert.ToHexStringLower(SHA256.HashData(overlay)).StartsWith(FieldOverlaySha256, StringComparison.Ordinal))
-            throw new InvalidDataException("The field overlay is not the verified one; its music bank table cannot be read.");
+        if (overlay.Length < (int)(MovieCueTable - FieldOverlayBase) + 0x100)
+            throw new InvalidDataException("The field overlay is truncated; its music bank table cannot be read.");
         _overlay = overlay;
         _musicBanks = overlay.AsSpan((int)(MusicBankTable - FieldOverlayBase), 0x100 * 2).ToArray();
     }
@@ -60,8 +60,9 @@ public sealed partial class XenoSound : Xeno.Field.IFieldSound, Xeno.Media.ICdVo
         set
         {
             if (value == _disc) return;
-            if (!Convert.ToHexStringLower(SHA256.HashData(XenoDisc.Unpack(value.File(value.Directories[BootDirectory] + 14 - 2)))).StartsWith(FieldOverlaySha256, StringComparison.Ordinal))
-                throw new InvalidDataException("The other disc's field overlay is not the verified one.");
+            byte[] other = XenoDisc.Unpack(value.File(value.Directories[BootDirectory] + 14 - 2));
+            if (other.Length < (int)(MovieCueTable - FieldOverlayBase) + 0x100)
+                throw new InvalidDataException("The other disc's field overlay is truncated.");
             _disc = value;
         }
     }

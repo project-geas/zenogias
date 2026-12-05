@@ -77,6 +77,7 @@ public sealed class WorldMapPackage
     public readonly Dictionary<int, string> LiveNames = new();
     public int FootPeriod { get; private init; }
     public int AboardPeriod { get; private init; }
+    public int EncounterCount { get; private init; } = 1;
     public int FadeFrames { get; private init; }
     public int RemappedTerrain { get; private init; }
     public readonly int[] Stages = new int[3];
@@ -129,7 +130,7 @@ public sealed class WorldMapPackage
             Yggdrasil = program.Yggdrasil, Controls = program.Controls, Metadata = metadata.ToArray(),
             ProgressFirst = !story || configuration == 0 ? 0 : program.ProgressThresholds[configuration - 1],
             ProgressBefore = story && configuration < program.ProgressThresholds.Length ? program.ProgressThresholds[configuration] : null,
-            FootPeriod = program.FootPeriod, AboardPeriod = program.AboardPeriod, FadeFrames = program.FadeFrames, RemappedTerrain = program.RemappedTerrain,
+            FootPeriod = program.FootPeriod, AboardPeriod = program.AboardPeriod, EncounterCount = program.EncounterCount, FadeFrames = program.FadeFrames, RemappedTerrain = program.RemappedTerrain,
         };
         for (int shape = 0; shape < 16; shape++)
         {

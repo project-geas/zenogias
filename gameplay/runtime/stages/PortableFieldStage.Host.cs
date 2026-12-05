@@ -58,6 +58,7 @@ public sealed partial class PortableFieldStage
     public new int CharacterMaxEp(int character) => _world.Roster.TryGet(character, out var ch) ? (int)ch.MaxEp : 0;
     public new void SetCharacterEp(int character, int ep) { if (_world.Roster.TryGet(character, out var ch)) ch.Ep = ep; }
     public new (int Base, int Extra) CharacterWeight(int character) => _world.Roster.TryGet(character, out var ch) ? (ch.WeightBase, ch.WeightExtra) : (0, 0);
+    bool IFieldHost.InvertRunButton => _invertRunButton;
     public new void SetCharacterWeightExtra(int character, int extra) { if (_world.Roster.TryGet(character, out var ch)) ch.WeightExtra = extra & 0xff; }
     public new int GearCommandFlags(int character) => _world.Roster.TryGet(character, out var ch) ? ch.GearCommandFlags : 0;
     public new void SetGearCommandFlags(int character, int flags) { if (_world.Roster.TryGet(character, out var ch)) ch.GearCommandFlags = flags & 0xffff; }

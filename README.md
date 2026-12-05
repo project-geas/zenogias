@@ -97,6 +97,26 @@ Settings added; every attract movie request shares one Eldridge → Star of Tear
 See [installation, runtime and validation](docs/BOOT_RUNTIME.md), [the runtime plan](docs/RUNTIME_PLAN.md) and
 [content packs](docs/CONTENT_PACKS.md).
 
+### Perfect Works Build compatibility
+
+Patched US disc images built with [Xenogears: Perfect Works Build](https://github.com/PWBuild-Team/Perfect_Works_Build)
+can be installed directly in place of unpatched images (or passed via `--disc-root=PATH`). Because Zenogias reads its
+data tables, scripts, font, portraits, audio, movies and patchable program constants straight from the installed discs,
+both the data-level changes and the executable/overlay options work automatically:
+
+- **Script, font and names** — retranslated field/menu/battle text, expanded dialogue font (`0028`), portraits and
+  non-ASCII/ligature kernel name glyphs (`2595`, e.g. `Weltall 2` and `El-` Gear names).
+- **Gameplay & Arena** — rebalanced items, spells, monsters, Gear stats, EXP/Gold multipliers, No Deathblow levels,
+  Battle Arena balance modes, 1/2 encounter rate (field and world map `0037`), and Story Mode.
+- **Executable & overlay QoL options** — Fast/Instant text (`SLUS` `0x80034964`), Autorun (`0036` `0x80082c24`), Metric
+  system (`2597` `0x801d7950`), No damage cap (`0038` `0x8009564c` / `0x8009d310`), and No battle flashes (`0038`
+  `0x800c13c0`).
+- **Audio & undubbed FMVs with softsubs** — undubbed battle voices, music placement edits, undubbed FMVs, and the
+  Perfect Works Build softsub executable hook (`0x800289dc` / `0x80046208`, cue table `0x80017208`, 4bpp MDEC-strip
+  subtitle files) composited onto decoded movie frames by `XenoMovieSubtitles`.
+
+See [Perfect Works Build details](docs/BOOT_RUNTIME.md#perfect-works-build-discs) for exact addresses and verification.
+
 ## Disc 1: played through
 
 The disc 1 route has been played from New Game to the disc change (story

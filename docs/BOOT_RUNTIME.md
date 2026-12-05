@@ -169,6 +169,28 @@ attract showings and checks they alternate.
 See [the pack format](CONTENT_PACKS.md) for how a pack binds: an enabled pack replaces a disc movie or music piece by its
 logical name when the game plays it; the disc's own data stays underneath and runs its timeline.
 
+## Perfect Works Build discs
+
+Patched US disc images produced by [Xenogears: Perfect Works Build](https://github.com/PWBuild-Team/Perfect_Works_Build)
+(via its Windows patcher or Linux/macOS `xdelta` patches) can be installed through the normal first-run installer or
+opened with `--disc-root=PATH`. Unpatched retail discs remain bit-for-bit unaffected.
+
+Data-file modifications (retranslated field/menu/battle scripts, custom font `0028`, portraits, title screen, rebalanced
+items/spells/monsters/Gears, EXP/Gold multipliers, No Deathblow levels, Battle Arena files, undubbed voices and FMVs) are
+read directly from the installed disc files. In addition, the runtime reads the following patched executable and overlay
+sites rather than hardcoding retail-only values:
+
+| Option | Disc file & RAM address | Runtime behavior |
+| --- | --- | --- |
+| Kernel name glyphs | `2595` (dir 16 file 1) | `XenoNames.Name` / `XenoSaveRecord.EncodeName` decode and round-trip `0xc3` (space), `0x3a..0x3c` (`[`, `]`, `=`) and arbitrary single-byte glyphs via `U+E000..U+E0FF`. |
+| Fast / Instant text | `SLUS` `0x80034964` (offset `0x25164`) | `FieldTextWindow.ReadSpeedOverride` detects `ori $v0, $zero, N` (`0x340200NN`, e.g. `5` or `255`) and overrides `FrameSpeed`. |
+| Autorun | `0036` `0x80082c24` (offset `0x013134`) | `PortableFieldStage` detects `bne` (`0x14400007`) and inverts the field run-button check (`IFieldHost.InvertRunButton`). `XenoSound` verifies overlay length rather than a whole-file hash. |
+| World-map encounters / Story Mode | `0037` `0x80075260`, `0x80075264`, `0x80075270` | `WorldMapProgram` reads `AboardPeriod`, `FootPeriod` and `EncounterCount` from the overlay's `addiu $v0, $zero, imm` instructions instead of rejecting modified hashes. |
+| Metric system | `2597` `0x801d7950` (offset `0x12950`) | `MenuProgram.MetricWeights` / `MenuProgram.IsMetric` detects the NOP'd kg→lbs conversion and displays raw kilograms in `CharacterEquipmentCatalog.Weight`. |
+| No damage cap (>9999) | `0038` `0x8009564c`, `0x8009d310` | `BattleOverlayTables` reads foot and Gear damage caps (`0` = uncapped) into `BattleState.FootDamageCap` / `GearDamageCap`. |
+| No battle flashes | `0038` `0x800c13c0` (offset `0x518d0`) | `BattleOverlayTables.BattleFlashesDisabled` skips additive screen flashes (`mode` 1 and 3) in `PortableBattleStage.OnBattleFade`. |
+| FMV softsubs | `SLUS` `0x800289dc`, `0x80046208`, `0x80010a74`, `0x80017208` | `XenoMovieSubtitles` loads the 4bpp MDEC-strip subtitle file from the disc and alpha-blends active cues onto RGB24 frames in `PortableMoviePlayer`. `XenoSoundDriver` accepts the 4-byte hook at `0x80046208` while still verifying the sound driver hash. |
+
 ## Verification
 
 Logic checks run headlessly; rendered checks use an isolated virtual display, never the desktop. The disc checks take the
@@ -177,6 +199,7 @@ copy install with `--disc-root=PATH` (or `--discs=PATH` for the domain contracts
 ```sh
 dotnet build --no-restore
 dotnet build tests/domain/XenoDomainContracts.csproj && dotnet run --no-build --project tests/domain/XenoDomainContracts.csproj
+dotnet run --no-build --project tests/domain/XenoDomainContracts.csproj -- '--pw-check=disc1.bin|/path/to/Perfect_Works_Build'
 dotnet run --no-build --project tests/domain/XenoDomainContracts.csproj -- --discs=INSTALL --disc-battle-drawn=15.0
 dotnet build tests/fieldvm/FieldVmTests.csproj && dotnet run --no-build --project tests/fieldvm/FieldVmTests.csproj -- unit
 godot-dotnet --path . res://tests/validate_disc_title.tscn -- --boot --disc-root=INSTALL --save-root=DIR

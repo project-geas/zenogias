@@ -69,6 +69,8 @@ public sealed class FieldDialogueWindows
     public int AnimationTicks, AnimationFrame;
 
     public FieldDialogueWindow this[int index] => Windows[index];
+    /// <summary>Optional constant text speed override from the boot executable (<see cref="FieldTextWindow.ReadSpeedOverride"/>).</summary>
+    public byte? SpeedOverride;
     /// <summary>The portrait cache 8009c154 keeps beside the windows.</summary>
     public readonly FieldPortraits Portraits = new();
 
@@ -85,6 +87,7 @@ public sealed class FieldDialogueWindows
     {
         var window = Windows[request.Window];
         window.Request = request;
+        window.Text.SpeedOverride = SpeedOverride;
         // 8007f954..8007f974: the style word the opener tests is the flags with the facing (0x400: the tail side) ORed in.
         int style = request.Flags | request.Facing;
         // 8007faf4..8007fbe4: a portrait shows unless the style has bit 2; the text moves right of it unless 0x402 is set
