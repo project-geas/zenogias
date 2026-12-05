@@ -10,7 +10,7 @@
     <WolEngineSdkRoot>$(MSBuildProjectDirectory)/addons/wol_engine/platforms/$(WolEngineTarget)</WolEngineSdkRoot>
     <GodotApiConfiguration Condition="'$(Configuration)' != 'Debug'">Release</GodotApiConfiguration>
   </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)' == 'ExportRelease' AND '$(XenoReadyToRun)' != 'false' ">
+  <PropertyGroup Condition=" '$(Configuration)' == 'ExportRelease' AND '$(XenoReadyToRun)' != 'false' AND '$(GodotTargetPlatform)' != 'android' AND '$(GodotTargetPlatform)' != 'ios' ">
     <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
   <PropertyGroup>

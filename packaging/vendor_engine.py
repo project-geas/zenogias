@@ -27,7 +27,7 @@ import zipfile
 from pathlib import Path
 
 GODOT = "4.7.2"
-TARGETS = ("linux-x64", "macos-universal", "windows-x64")
+TARGETS = ("linux-x64", "macos-universal", "windows-x64", "android-arm64", "ios-arm64")
 RELEASES = "https://github.com/RakuenSoftware/wol-engine-release/releases"
 SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".pdb", ".snupkg", ".csproj", ".sln", ".gd",
                    ".gdshader", ".gdshaderinc", ".glsl", ".hlsl", ".shader", ".py", ".sh", ".ps1", ".js", ".ts", ".rs",
@@ -66,7 +66,7 @@ def vendor(archives: list[Path], engine: Path, replace: bool, editors: Path) -> 
                 manifest = json.loads(packed.read("RUNTIME.json"))
                 commit, target = manifest["commit"], manifest["target"]
                 if target not in TARGETS or target in release["targets"] or manifest["godot"] != GODOT:
-                    raise SystemExit("Provide each desktop SDK (linux-x64, macos-universal, windows-x64) exactly once")
+                    raise SystemExit("Provide each SDK target (linux-x64, macos-universal, windows-x64, android-arm64, ios-arm64) exactly once")
                 if release.setdefault("commit", commit) != commit:
                     raise SystemExit("The SDK archives name different engine commits")
                 source = manifest.get("release", f"{RELEASES}/tag/runtime-{commit}")
@@ -115,7 +115,7 @@ def vendor(archives: list[Path], engine: Path, replace: bool, editors: Path) -> 
                 runtime.write_bytes(packed.read("RUNTIME.json").replace(b"\r\n", b"\n"))
                 release["targets"][target] = {"asset": archive.name, "sha256": digest}
         if set(release["targets"]) != set(TARGETS):
-            raise SystemExit("All three desktop SDKs are required")
+            raise SystemExit("All five SDK targets (linux-x64, macos-universal, windows-x64, android-arm64, ios-arm64) are required")
         release["files"] = {p.relative_to(stage).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                             for p in sorted(stage.rglob("*")) if p.is_file()}
         (stage / "VENDOR.json").write_text(json.dumps(release, indent=2) + "\n")
@@ -129,7 +129,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--commit", help="engine commit of a published runtime-<commit> release")
-    source.add_argument("--archives", nargs=3, type=Path, metavar="SDK_ZIP", help="the three downloaded desktop SDK archives")
+    source.add_argument("--archives", nargs=len(TARGETS), type=Path, metavar="SDK_ZIP", help="the downloaded SDK archives")
     parser.add_argument("--download-dir", type=Path, default=Path.home() / ".cache/xeno-engine-sdk")
     parser.add_argument("--replace", action="store_true", help="replace an existing vendored SDK")
     args = parser.parse_args()

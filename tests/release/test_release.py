@@ -73,6 +73,20 @@ class ReleasePreflightTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'native host'):
                 self.release.preflight()
 
+    def test_mobile_targets_require_their_supported_hosts(self):
+        self.release.args.target = 'android-arm64'
+        with patch.object(release_module.platform, 'system', return_value='Linux'):
+            self.release.preflight()
+        with patch.object(release_module.platform, 'system', return_value='Darwin'):
+            with self.assertRaisesRegex(RuntimeError, 'native host'):
+                self.release.preflight()
+        self.release.args.target = 'ios-arm64'
+        with patch.object(release_module.platform, 'system', return_value='Darwin'):
+            self.release.preflight()
+        with patch.object(release_module.platform, 'system', return_value='Linux'):
+            with self.assertRaisesRegex(RuntimeError, 'native host'):
+                self.release.preflight()
+
     def test_a_unsafe_archive_path_is_refused(self):
         archive = self.root / 'bad.zip'
         import zipfile

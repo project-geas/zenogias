@@ -1,6 +1,8 @@
 <Project>
   <!-- The vendored wol-engine SDK's platform directory for this host (addons/wol_engine/platforms/<target>). -->
   <PropertyGroup>
+    <WolEngineTarget Condition="'$(WolEngineTarget)' == '' and '$(GodotTargetPlatform)' == 'android'">android-arm64</WolEngineTarget>
+    <WolEngineTarget Condition="'$(WolEngineTarget)' == '' and '$(GodotTargetPlatform)' == 'ios'">ios-arm64</WolEngineTarget>
     <WolEngineTarget Condition="'$(WolEngineTarget)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">windows-x64</WolEngineTarget>
     <WolEngineTarget Condition="'$(WolEngineTarget)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">macos-universal</WolEngineTarget>
     <WolEngineTarget Condition="'$(WolEngineTarget)' == ''">linux-x64</WolEngineTarget>

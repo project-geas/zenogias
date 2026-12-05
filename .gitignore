@@ -37,3 +37,4 @@ build/
 
 bin/
 obj/
+!/addons/wol_engine/native/bin/

@@ -1,26 +1,27 @@
 SPDX-License-Identifier: AGPL-3.0-only
 
-Preview of ProjectZenogias, an independent, unofficial Xenogears runtime.
+ProjectZenogias 1.0.0 — an independent, unofficial Xenogears runtime.
 The launch splash and window/application icons use the shared WoL engine artwork.
 Not affiliated with or endorsed by Square Enix. Original game content and
 branding belong to their respective rights holders.
 
-Downloads: Linux x86_64, Windows x86_64, and universal macOS (Intel/Apple Silicon).
-Each ZIP includes the compiled game, vendored engine, self-contained Godot/.NET
-runtime and third-party notices. Extract the whole ZIP and keep its files together.
-The adjacent .zip.sha256 files provide download checksums.
+Downloads:
+- Desktop: Linux x86_64, Windows x86_64, and universal macOS (Intel/Apple Silicon) ZIP archives.
+  Each ZIP includes the compiled game, vendored engine, self-contained Godot/.NET runtime and
+  third-party notices. Extract the whole ZIP and keep its files together.
+- Mobile: Android arm64 APK and unsigned iOS arm64 IPA (for sideloading).
+The adjacent .sha256 files provide download checksums.
 
-You must supply your own US Xenogears discs (SLUS-01040 and SLUS-01041) as BIN/CUE. Installation
-verifies their files locally. No retail game assets, disc images, BIOS, original-game fonts, music, movies,
-dialogue, manual or installed-disc cache are supplied in these packages.
+You must supply your own US Xenogears discs (SLUS-00664 and SLUS-00669) as BIN/CUE.
+Installation verifies their files locally. No retail game assets, disc images, BIOS,
+original-game fonts, music, movies, dialogue, manual or installed-disc cache are supplied
+in these packages.
 
-ProjectZenogias is a scene interpreter: it runs the original Xenogears scripts
-from the discs and asks an engine-agnostic interface for what to draw. This preview
-vendors the audited Linux, Windows and macOS engine SDKs from the public
-wol-engine-release repository. The disc 1 route has been played from New Game to the
-disc change on real pad input; disc 2 beyond that boundary is still being built.
-macOS previews are ad-hoc signed and are not notarized. This is preview software;
-visual fidelity and retail parity remain subject to the limitations in the README.
+ProjectZenogias is a scene interpreter: it runs the original Xenogears scripts from the
+discs and asks an engine-agnostic interface for what to draw. This release vendors the
+audited Linux, Windows, macOS, Android and iOS engine SDKs from the public
+wol-engine-release repository. macOS builds are ad-hoc signed and are not notarized;
+iOS IPA builds are unsigned for sideloading.
 
 ProjectZenogias code remains AGPL-3.0-only. Third-party software retains its own licences.
 That licence does not grant rights to the original game's content. Requiring an
