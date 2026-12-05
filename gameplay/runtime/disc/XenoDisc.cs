@@ -143,8 +143,63 @@ public sealed class XenoDiscImage : IXenoDiscSource
                 _entries.Add((table[at] | table[at + 1] << 8 | table[at + 2] << 16, BinaryPrimitives.ReadInt32LittleEndian(table.AsSpan(at + 3))));
             var directories = Read(40, 122);
             for (int index = 0; index < 61; index++) _directories[index] = BinaryPrimitives.ReadInt16LittleEndian(directories.AsSpan(index * 2));
+            SanitizeFileTable();
         }
         catch { _handle.Dispose(); throw; }
+    }
+
+    /// <summary>
+    /// Clears non-file-table data placed in unused regions of the 32 KiB file-table buffer (for example, community
+    /// patches such as Perfect Works Build store MIPS code caves past the 0xffffff end-of-table sentinel and in unused
+    /// dead gaps between directories). Retail tables are left untouched.
+    /// </summary>
+    private void SanitizeFileTable()
+    {
+        const int MaxCdSectors = 0x100000, MaxEntryBytes = 0x20000000;
+        int sentinel = _entries.Count;
+        for (int index = 0; index < _entries.Count; index++)
+            if (_entries[index].Item1 == 0xffffff) { sentinel = index; break; }
+        for (int index = sentinel + 1; index < _entries.Count; index++) _entries[index] = (0, 0);
+
+        var owned = new bool[sentinel];
+        for (int index = 0; index < sentinel; index++)
+        {
+            var (sector, size) = _entries[index];
+            if (size >= 0 || sector <= 0 || sector >= MaxCdSectors) continue;
+            long count = -(long)size;
+            if (count > sentinel - index - 1) continue;
+            int end = index + (int)count;
+            int firstChildSector = -1;
+            for (int child = index + 1; child <= end; child++)
+            {
+                var entry = _entries[child];
+                if (!XenoDisc.IsEmpty(entry)) { firstChildSector = entry.Item1; break; }
+            }
+            if (firstChildSector != sector) continue;
+            for (int at = index; at <= end; at++) owned[at] = true;
+            index = end;
+        }
+
+        for (int start = 0; start < sentinel;)
+        {
+            if (owned[start]) { start++; continue; }
+            int end = start;
+            while (end < sentinel && !owned[end]) end++;
+            bool referenced = false;
+            foreach (short directoryStart in _directories)
+                if (directoryStart >= start && directoryStart < end) { referenced = true; break; }
+            if (!referenced)
+            {
+                bool codeCave = false;
+                for (int at = start; at < end; at++)
+                {
+                    var (sector, size) = _entries[at];
+                    if (size < 0 || sector >= MaxCdSectors || size > MaxEntryBytes) { codeCave = true; break; }
+                }
+                if (codeCave) for (int at = start; at < end; at++) _entries[at] = (0, 0);
+            }
+            start = end;
+        }
     }
 
     /// <summary>Whole raw sectors.</summary>
