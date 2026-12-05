@@ -440,8 +440,12 @@ public static class XenoNames
                 >= 0x10 and <= 0x19 => (char)(value - 0x10 + '0'),
                 0x1a => '-',
                 >= 0x20 and <= 0x39 => (char)(value - 0x20 + 'A'),
+                0x3a => '[',
+                0x3b => ']',
+                0x3c => '=',
                 >= 0x3d and <= 0x56 => (char)(value - 0x3d + 'a'),
-                _ => throw new InvalidDataException($"Name glyph 0x{value:x2} is not decoded."),
+                0xc3 => ' ',
+                _ => (char)(0xe000 + value),
             });
         }
         return text.ToString();

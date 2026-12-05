@@ -69,6 +69,17 @@ public sealed class XenoSoundDriver : IDisposable
 
     // Sandbox memory for data the driver keeps referencing (sequences, sets, music); banks are staged and copied.
     private const uint HeapStart = 0x80100000, HeapEnd = 0x80180000, Staging = 0x80180000, StagingEnd = 0x801f0000;
+    private static bool VerifyDriverRegion(ReadOnlySpan<byte> region)
+    {
+        if (Convert.ToHexStringLower(SHA256.HashData(region)) == DriverSha256) return true;
+        // 0x80046208 is in the MDEC/GPU movie routine (outside the sound driver); softsub executables patch it to j 0x8001085c.
+        const int softsubHookOffset = (int)(0x80046208u - DriverStart);
+        if (BinaryPrimitives.ReadUInt32LittleEndian(region.Slice(softsubHookOffset, 4)) != 0x08004217u) return false;
+        byte[] copy = region.ToArray();
+        BinaryPrimitives.WriteUInt32LittleEndian(copy.AsSpan(softsubHookOffset, 4), 0xac440000u);
+        return Convert.ToHexStringLower(SHA256.HashData(copy)) == DriverSha256;
+    }
+
     public static Func<IPs1AudioSandbox>? DefaultSandboxFactory { get; set; }
     private readonly IPs1AudioSandbox _sandbox;
     private readonly SortedDictionary<uint, uint> _used = new();
@@ -78,7 +89,7 @@ public sealed class XenoSoundDriver : IDisposable
     {
         if (executable.Length < 2048 || BinaryPrimitives.ReadUInt32LittleEndian(executable.AsSpan(24)) != 0x80010000) throw new XenoSoundDriverException("The boot executable is not the Xenogears executable.");
         int from = (int)(DriverStart - 0x80010000 + 2048), to = (int)(DriverEnd - 0x80010000 + 2048);
-        if (executable.Length < to || Convert.ToHexStringLower(SHA256.HashData(executable.AsSpan(from, to - from))) != DriverSha256)
+        if (executable.Length < to || !VerifyDriverRegion(executable.AsSpan(from, to - from)))
             throw new XenoSoundDriverException("The boot executable does not contain the verified Xenogears sound driver.");
         _sandbox = sandbox ?? DefaultSandboxFactory?.Invoke() ?? throw new XenoSoundDriverException("WoL Engine's PlayStation audio sandbox is not configured.");
         if (!_sandbox.LoadExecutable(executable)) throw new XenoSoundDriverException("The sound-driver executable could not be loaded.");

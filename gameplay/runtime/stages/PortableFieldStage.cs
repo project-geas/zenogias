@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
@@ -51,6 +52,7 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
     private readonly BattlingArctangent _arctangent;
     private readonly string[] _kernelNames;
     private readonly byte[] _overlay;
+    private readonly bool _invertRunButton;
     private readonly IReadOnlyList<FieldEntrance> _entrances;
     private readonly FieldInterpreter _interpreter;
     private readonly Action<int, int> _onFieldChange;
@@ -126,6 +128,7 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         _walkmesh = new FieldWalkmesh(_archive.Walkmesh);
         base.Walkmesh = _walkmesh;
         _overlay = XenoDisc.Unpack(disc.DirectoryFile(FieldVram.OverlayDirectory, FieldVram.OverlayFile));
+        _invertRunButton = _overlay.Length >= 0x013138 && BinaryPrimitives.ReadUInt32LittleEndian(_overlay.AsSpan(0x013134)) == 0x14400007u;
         _windowPackets = new FieldWindowPackets(_overlay);
         _entrances = FieldSceneSource.Entrances(_archive.Script);
         _kernelNames = XenoNames.Load(disc);
@@ -136,6 +139,7 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         State.ControlledEntity = 0;
         State.RandomEncounters = FieldEncounters.ForSection(_archive.Encounters);
         State.Menus.Resume = world.Resume;
+        _dialogueWindows.SpeedOverride = FieldTextWindow.ReadSpeedOverride(disc.Executable());
 
         foreach (var obj in _sceneData.Objects)
         {

@@ -223,6 +223,8 @@ public sealed class BattleState
     /// <summary>Retail 800d2dc4: the cast roll 80096824 failed for the current evaluation (cleared by 80094318 on foot and
     /// 8009c258 for a Gear); the physical handlers then divide an ether record's amount by three (800955f4, 8009d2b4).</summary>
     public bool EtherCastFailed;
+    /// <summary>Damage caps from the battle overlay (8009564c foot, 8009d310 Gear; retail 9999, int.MaxValue when uncapped).</summary>
+    public int FootDamageCap = 9999, GearDamageCap = 9999;
     public int CurrentDrawingRecipient=>DrawingRecipient<0?Queue.Playback.Current.Target:DrawingRecipient;
     public int NextDrawingRecipient
     {

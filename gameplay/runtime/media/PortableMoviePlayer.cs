@@ -18,6 +18,7 @@ public sealed class PortableMoviePlayer : IDisposable
     private readonly IAudioHost? _audioHost;
     private bool _fadeIn, _fadeOut;
     private StrStream? _stream;
+    private XenoMovieSubtitles? _subtitles;
     private readonly List<short> _audio = new();
     private int _audioRead;
     private readonly Queue<StrFrame> _frames = new();
@@ -36,14 +37,15 @@ public sealed class PortableMoviePlayer : IDisposable
 
     public PortableMoviePlayer(IAudioHost? audioHost = null) => _audioHost = audioHost;
 
-    public void Play(byte[] rawSectors) => Play(new StrStream(rawSectors));
+    public void Play(byte[] rawSectors, XenoMovieSubtitles? subtitles = null) => Play(new StrStream(rawSectors), subtitles);
 
-    public void Play(StrStream stream)
+    public void Play(StrStream stream, XenoMovieSubtitles? subtitles = null)
     {
         Stop();
         CdVolume?.RampCdVolume(0, 0);
         _fadeIn = _fadeOut = true;
         _stream = stream;
+        _subtitles = subtitles;
         _clock = 0;
         FramesShown = 0;
         AudioFramesPushed = 0;
@@ -64,6 +66,7 @@ public sealed class PortableMoviePlayer : IDisposable
     {
         if (_stream != null) CdVolume?.RampCdVolume(0, 0);
         _stream = null;
+        _subtitles = null;
         _frames.Clear();
         _audioOutput?.Dispose();
         _audioOutput = null;
@@ -128,6 +131,7 @@ public sealed class PortableMoviePlayer : IDisposable
         if (_planes.Length != w * h * 3 / 2) { _planes = new byte[w * h * 3 / 2]; _rgb = new byte[w * h * 3]; }
         Mdec.Decode(shown.Bitstream, w, h, _planes.AsSpan(0, w * h), _planes.AsSpan(w * h, w * h / 4), _planes.AsSpan(w * h * 5 / 4, w * h / 4));
         Mdec.ToRgb(_planes.AsSpan(0, w * h), _planes.AsSpan(w * h, w * h / 4), _planes.AsSpan(w * h * 5 / 4, w * h / 4), w, h, _rgb);
+        _subtitles?.Composite(shown.Number, w, h, _rgb);
         CurrentFrame = shown.Number;
         FramesShown++;
         FramePresented?.Invoke(w, h, _rgb);

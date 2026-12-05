@@ -251,7 +251,7 @@ public static class MenuEquipScreen
             : [text.Weapon(named[0]), text.Accessory(named[1]), text.Accessory(named[2]), text.Accessory(named[3])];
         var strips = new int[6];
         for (int row = 0; row < 6; row++) strips[row] = text.Menu(Text(program, 0, row));
-        var status = new MenuStatusView(equip.Member, record.Id, record.Gear.Id, MenuViews.Member(record), record.PhysicalExp, equip.Shown, CharacterEquipmentCatalog.Weight(record),
+        var status = new MenuStatusView(equip.Member, record.Id, record.Gear.Id, MenuViews.Member(record), record.PhysicalExp, equip.Shown, CharacterEquipmentCatalog.Weight(record, program.MetricWeights),
             widths, [], mainCursor, 0, listed, 0);
         var rows = new MenuEquipRow?[CharacterEquipRules.Visible];
         for (int i = 0; i < rows.Length; i++)

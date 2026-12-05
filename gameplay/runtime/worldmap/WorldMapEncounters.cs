@@ -40,7 +40,7 @@ public sealed partial class WorldMapEncounters
     /// <summary>80075228: clear the timers; the first step refills them.</summary>
     public void Reset(ushort travelFlags)
     {
-        Array.Clear(Timers); Countdown = 1; Period = (travelFlags & 0x4000) != 0 ? Package.AboardPeriod : Package.FootPeriod; Count = 1; Due = 0;
+        Array.Clear(Timers); Countdown = 1; Period = (travelFlags & 0x4000) != 0 ? Package.AboardPeriod : Package.FootPeriod; Count = Package.EncounterCount; Due = 0;
     }
 
     /// <summary>8007528c: one movement step of the party.</summary>

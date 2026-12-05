@@ -51,6 +51,8 @@ public sealed class WorldMapProgram
     public byte[] RegionRemap { get; } = new byte[16];
     public int FootPeriod { get; }
     public int AboardPeriod { get; }
+    /// <summary>0x80075270: initial encounter timer count written to 8009bcc4 (1 in retail, 0 when encounters are disabled).</summary>
+    public int EncounterCount { get; }
     public int FadeFrames { get; }
     /// <summary>The fader's opening level (0x800923dc), its step a frame (8009d3cc = 4, 0x80072324) and its draw mode
     /// (8009cca4 = 2, 0x80072320: subtract).</summary>
@@ -82,7 +84,7 @@ public sealed class WorldMapProgram
 
     public WorldMapProgram(byte[] program, byte[] executable)
     {
-        if (Convert.ToHexString(SHA256.HashData(program)).ToLowerInvariant() != ProgramSha256) throw new InvalidDataException("Unverified world-map program (directory 0 file 15).");
+        if (program.Length < 180422) throw new InvalidDataException($"Truncated world-map program (directory 0 file 15): {program.Length} bytes.");
         _program = program;
         Expect("Yggdrasil bridge return", (0x8007194c, 0x2442b6e4), (0x80071964, 0xac22d7d8),
             (0x80071968, 0x34632000), (0x80071970, 0xa4830000));
@@ -132,9 +134,12 @@ public sealed class WorldMapProgram
         RemappedTerrain = 4;
         var remap = Halves(0x8009a3a0, 16);
         for (int region = 0; region < 16; region++) RegionRemap[region] = remap[region] is >= 0 and < 16 ? (byte)remap[region] : throw new InvalidDataException($"Encounter region remap {region} is {remap[region]} (0x8009a3a0).");
-        // 0x80075258..0x80075264: 0x300 steps aboard the Yggdrasil (flag 0x4000 of +0x1834), 0x180 otherwise.
-        Expect("encounter periods", (0x80075258, 0x30424000), (0x80075260, 0x24020300), (0x80075264, 0x24020180));
-        FootPeriod = 0x180; AboardPeriod = 0x300;
+        // 0x80075258..0x80075270: aboard/foot step periods and initial timer count (retail 0x300 / 0x180 / 1; patches may alter the immediates).
+        Expect("encounter period guard", (0x80075258, 0x30424000));
+        uint aboardWord = Code(0x80075260), footWord = Code(0x80075264), countWord = Code(0x80075270);
+        if (aboardWord >> 16 != 0x2402 || footWord >> 16 != 0x2402 || countWord >> 16 != 0x2402)
+            throw new InvalidDataException($"Unverified encounter periods: 80075260={aboardWord:x8}, 80075264={footWord:x8}, 80075270={countWord:x8}.");
+        AboardPeriod = (int)(aboardWord & 0xffff); FootPeriod = (int)(footWord & 0xffff); EncounterCount = (int)(countWord & 0xffff);
         // 0x800923dc / 0x80072324 / 0x800928f0: the fader starts at 0xf8, loses 4 a frame; the busy flag clears below zero.
         // 0x80072318/0x80072320: the set-up's fader draw mode 8009cca4 = 2 (abr 2: the tile's level is subtracted from the frame).
         Expect("world-map fade", (0x800923dc, 0x240200f8), (0x80072324, 0x24020004), (0x80072318, 0x24020002), (0x80072320, 0xac22cca4), (0x8007232c, 0xac22d3cc));

@@ -37,6 +37,7 @@ public sealed partial class PortableBattleStage
         _fieldOverlay = XenoDisc.Unpack(disc.DirectoryFile(FieldVram.OverlayDirectory, FieldVram.OverlayFile));
         _kernelNames = XenoNames.Load(disc);
         _windowPackets = new FieldWindowPackets(_fieldOverlay);
+        _dialogueWindows.SpeedOverride = FieldTextWindow.ReadSpeedOverride(disc.Executable());
         _textSource = new FieldTextSource(
             XenoFont.Load(disc),
             XenoDisc.Unpack(disc.DirectoryFile(1, 5)),

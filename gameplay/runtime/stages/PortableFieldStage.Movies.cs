@@ -44,7 +44,7 @@ public sealed partial class PortableFieldStage
             {
                 stage._host.SetStageLayout(showVideo: false, show2DScreen: false, showNotice: false, showFrame: true, showField: false, showScenePicture: false);
             }
-            _player.Play(stream);
+            _player.Play(stream, _intoVram ? null : XenoMovieSubtitles.TryLoad(stage._disc, file));
         }
 
         private void OnFramePresented(int width, int height, byte[] rgb)

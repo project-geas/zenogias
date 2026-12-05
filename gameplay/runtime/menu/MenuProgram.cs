@@ -49,4 +49,14 @@ public sealed class MenuProgram
     public int UHalf(uint address) => BinaryPrimitives.ReadUInt16LittleEndian(At(address, 2));
     public int Byte(uint address) => At(address, 1)[0];
     public ReadOnlySpan<byte> Bytes(uint address, int size) => At(address, size);
+
+    /// <summary>801d7950 in the main menu overlay (2597): retail masks the kg-to-lbs product (3084ffff); metric patches NOP it (0).</summary>
+    public bool MetricWeights => Overlay.Length >= 0x12954 && Word(0x801d7950) == 0;
+
+    /// <summary>True when the disc's main menu overlay (directory 16 file 3) has the metric weight patch at 801d7950.</summary>
+    public static bool IsMetric(XenoDisc disc)
+    {
+        var overlay = disc.DirectoryFile(XenoDisc.KernelDirectory, 3);
+        return overlay.Length >= 0x12954 && BinaryPrimitives.ReadInt32LittleEndian(overlay.AsSpan(0x12950)) == 0;
+    }
 }

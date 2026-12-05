@@ -49,6 +49,20 @@ public sealed class BattleOverlayTables
     public short Half(uint address) => BinaryPrimitives.ReadInt16LittleEndian(Image.AsSpan(At(address)));
     public ReadOnlySpan<byte> Bytes(uint address, int count) => Image.AsSpan(At(address), count);
 
+    /// <summary>8009564c: foot/general damage cap (<c>ori $s0, $zero, 9999</c> = 3410270f in retail; 0 when uncapped).</summary>
+    public int FootDamageCap => ReadDamageCap(0x8009564c);
+    /// <summary>8009d310: Gear damage cap (<c>ori $s0, $zero, 9999</c> = 3410270f in retail; 0 when uncapped).</summary>
+    public int GearDamageCap => ReadDamageCap(0x8009d310);
+    /// <summary>800c13c0: battle screen flash timer load (92040003 in retail; low half zeroed when battle flashes are disabled).</summary>
+    public bool BattleFlashesDisabled => (Word(0x800c13c0) & 0xffff) == 0;
+
+    private int ReadDamageCap(uint address)
+    {
+        uint word = Word(address);
+        if (word == 0) return int.MaxValue;
+        return (word >> 16) == 0x3410 ? (int)(word & 0xffff) : 9999;
+    }
+
     /// <summary>The spline weights 800c0d18 reads (pointer 800c3a68 -> 800c37e8): five kinds of eight steps of four s32
     /// weights (4096 = 1; each row sums to 16384).</summary>
     public int[] SplineWeights()

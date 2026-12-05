@@ -149,7 +149,7 @@ public static class MenuStatusScreen
         var record = status.Character; var text = MenuText.For(disc);
         int[] widths = [text.Weapon(record.WeaponId), text.Accessory(record.Accessories[0]), text.Accessory(record.Accessories[1]), text.Accessory(record.Accessories[2])];
         int[] labels = [text.Menu(0x13), text.Menu(0x14), text.Menu(0x15)];
-        return new(status.Member, record.Id, record.Gear.Id, MenuViews.Member(record), record.PhysicalExp, status.Shown, CharacterEquipmentCatalog.Weight(record),
+        return new(status.Member, record.Id, record.Gear.Id, MenuViews.Member(record), record.PhysicalExp, status.Shown, CharacterEquipmentCatalog.Weight(record, MenuProgram.IsMetric(disc)),
             widths, labels, mainCursor, status.Cursor, listed, playTicks);
     }
 }

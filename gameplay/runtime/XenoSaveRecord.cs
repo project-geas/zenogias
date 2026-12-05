@@ -191,7 +191,9 @@ public static class XenoSaveRecord
             char c = name[index];
             slot[index * 2] = c switch
             {
-                >= '0' and <= '9' => (byte)(0x10 + c - '0'), '-' => 0x1a, >= 'A' and <= 'Z' => (byte)(0x20 + c - 'A'), >= 'a' and <= 'z' => (byte)(0x3d + c - 'a'),
+                >= '0' and <= '9' => (byte)(0x10 + c - '0'), '-' => 0x1a, >= 'A' and <= 'Z' => (byte)(0x20 + c - 'A'),
+                '[' => 0x3a, ']' => 0x3b, '=' => 0x3c, >= 'a' and <= 'z' => (byte)(0x3d + c - 'a'), ' ' => 0xc3,
+                >= '\ue000' and <= '\ue0ff' => (byte)(c - 0xe000),
                 _ => throw new ArgumentException($"The name glyph '{c}' has no font code."),
             };
         }

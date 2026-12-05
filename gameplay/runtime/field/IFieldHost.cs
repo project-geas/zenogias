@@ -91,6 +91,8 @@ public interface IFieldHost
     /// <summary>Pad-1 words as the field reads them: the held buttons (800afe9c, read by 31/e2 at 800961a4) and the
     /// buttons pressed since the last 33 (800afc6c, read by 32/e3, cleared by 33 at 80096204).</summary>
     int Buttons { get; }
+    /// <summary>80082c24 in the field overlay: true when a patch inverts the run-button branch (bne instead of beq, autorun).</summary>
+    bool InvertRunButton => false;
     int AccumulatedButtons { get; set; }
 
     /// <summary>The dialogue window records (800c26b0) the handlers allocate, find and close.</summary>
