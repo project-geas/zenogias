@@ -23,6 +23,7 @@
   </ItemGroup>
   <ItemGroup Condition="'$(Configuration)' == 'Debug' AND Exists('tests/PortableRuntimeContracts.cs')">
     <Compile Include="tests/PortableRuntimeContracts.cs" />
+    <Compile Include="tests/RefreshRateContracts.cs" />
     <Compile Include="tests/PortableRouteVerifier.cs" />
     <Compile Include="tests/RouteBattlePlayer*.cs" />
     <Compile Include="tests/RouteFoot*.cs" />
