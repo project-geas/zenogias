@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
-using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -19,8 +18,8 @@ namespace Xeno.Tests.GearVm;
 /// <see cref="GearRigSource.EnemyTexturePlaces"/>). `abilitykinds DISC`: the ability resources whose kind (800b7d70) is not 0.</summary>
 internal static class LightCases
 {
-    private static byte[] Hex(JsonElement e, string name) => Convert.FromHexString(e.GetProperty(name).GetString()!);
-    private static short S16(byte[] b, int at) => BinaryPrimitives.ReadInt16LittleEndian(b.AsSpan(at));
+    private static byte[] Hex(JsonElement e, string name) => PacketCases.Hex(e, name);
+    private static short S16(byte[] b, int at) => Xeno.XenoBinary.S16(b, at);
 
     private static GearRibbon Light(byte[] block, int n)
     {

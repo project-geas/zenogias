@@ -74,7 +74,7 @@ public sealed partial class BattlingMatch
     static void RecordFlags(BattlingFighter fighter)
     {
         ref var record=ref fighter.CurrentRecord; uint flags=(uint)fighter.Flags;
-        record.Word=(ushort)(record.Word&0x9fff|(flags>>2)&0x2000|(flags>>5)&0x4000);
+        record.Word=(ushort)((uint)(record.Word&0x9fff)|(flags>>2)&0x2000|(flags>>5)&0x4000);
         record.Guard=(byte)((flags&4)!=0?1:0);
     }
 

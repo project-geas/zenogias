@@ -12,6 +12,7 @@
   </PropertyGroup>
   <Import Project="../BattleRuntime.props" />
   <ItemGroup>
+    <Compile Include="../ArchitectureRuleRunner.cs" />
     <Compile Include="../battlevm/ArchitectureRules.cs" />
     <Compile Include="*.cs" />
   </ItemGroup>

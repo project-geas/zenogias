@@ -197,13 +197,11 @@ public static class Mdec
             int c = (row >> 1) * chromaWidth + (x >> 1);
             int luma = y[row * width + x] << 16, u = cb[c] - 128, v = cr[c] - 128;
             int at = (row * width + x) * 3;
-            rgb[at] = Clip((luma + 91881 * v + 32768) >> 16);
-            rgb[at + 1] = Clip((luma - 22554 * u - 46802 * v + 32768) >> 16);
-            rgb[at + 2] = Clip((luma + 116130 * u + 32768) >> 16);
+            rgb[at] = PsxMath.ClipByte((luma + 91881 * v + 32768) >> 16);
+            rgb[at + 1] = PsxMath.ClipByte((luma - 22554 * u - 46802 * v + 32768) >> 16);
+            rgb[at + 2] = PsxMath.ClipByte((luma + 116130 * u + 32768) >> 16);
         }
     }
-
-    private static byte Clip(int value) => (byte)Math.Clamp(value, 0, 255);
 }
 
 /// <summary>Integer 8x8 inverse DCT with 11-bit row and 20-bit column shifts, output clipped to 0..255.</summary>
@@ -249,15 +247,13 @@ public static class Idct
         b0 += W5 * c5; b1 -= W1 * c5; b2 += W7 * c5; b3 += W3 * c5;
         a0 += W6 * c6; a1 -= W2 * c6; a2 += W2 * c6; a3 -= W6 * c6;
         b0 += W7 * c7; b1 -= W5 * c7; b2 += W3 * c7; b3 -= W1 * c7;
-        destination[c] = Clip((a0 + b0) >> ColShift);
-        destination[stride + c] = Clip((a1 + b1) >> ColShift);
-        destination[2 * stride + c] = Clip((a2 + b2) >> ColShift);
-        destination[3 * stride + c] = Clip((a3 + b3) >> ColShift);
-        destination[4 * stride + c] = Clip((a3 - b3) >> ColShift);
-        destination[5 * stride + c] = Clip((a2 - b2) >> ColShift);
-        destination[6 * stride + c] = Clip((a1 - b1) >> ColShift);
-        destination[7 * stride + c] = Clip((a0 - b0) >> ColShift);
+        destination[c] = PsxMath.ClipByte((a0 + b0) >> ColShift);
+        destination[stride + c] = PsxMath.ClipByte((a1 + b1) >> ColShift);
+        destination[2 * stride + c] = PsxMath.ClipByte((a2 + b2) >> ColShift);
+        destination[3 * stride + c] = PsxMath.ClipByte((a3 + b3) >> ColShift);
+        destination[4 * stride + c] = PsxMath.ClipByte((a3 - b3) >> ColShift);
+        destination[5 * stride + c] = PsxMath.ClipByte((a2 - b2) >> ColShift);
+        destination[6 * stride + c] = PsxMath.ClipByte((a1 - b1) >> ColShift);
+        destination[7 * stride + c] = PsxMath.ClipByte((a0 - b0) >> ColShift);
     }
-
-    private static byte Clip(int value) => (byte)Math.Clamp(value, 0, 255);
 }

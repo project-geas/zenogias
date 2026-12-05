@@ -176,6 +176,13 @@ public sealed class FieldDialogueWindows
         }
         int last = 0xff;
         for (int index = 0; index < Count; index++) if (Windows[index].Independent != 0) last = index;
+        void PresentWindow(int index, FieldDialogueWindow window)
+        {
+            sink?.Link(FieldWindowPackets.Separator());
+            Draw(window, transitionTicks);
+            if (sink != null) packets!.Window(window, AnimationFrame, sink);
+            Cursor(index, repeated);
+        }
         for (int index = 0; index < Count; index++)
         {
             var window = Windows[index];
@@ -188,10 +195,7 @@ public sealed class FieldDialogueWindows
                 if (window.Text.Queue.Count == 0) window.Text.Enqueue(window.Message);
                 window.Text.Frame(source, sink, 0);
             }
-            sink?.Link(FieldWindowPackets.Separator());
-            Draw(window, transitionTicks);
-            if (sink != null) packets!.Window(window, AnimationFrame, sink);
-            Cursor(index, repeated);
+            PresentWindow(index, window);
         }
         var ages = new ushort[Count]; System.Array.Fill(ages, (ushort)0xffff); ushort next = 0;
         for (int age = 0; age < Count; age++)
@@ -209,10 +213,7 @@ public sealed class FieldDialogueWindows
                     window.Text.Frame(source, sink, 0);
                     if (window.Text.Stopped != 0 && window.Choice != 0) window.Prompt = 0;
                 }
-                sink?.Link(FieldWindowPackets.Separator());
-                Draw(window, transitionTicks);
-                if (sink != null) packets!.Window(window, AnimationFrame, sink);
-                Cursor(index, repeated);
+                PresentWindow(index, window);
             }
         for (int index = 0; index < Count; index++) Windows[index].Age = ages[index];
         sink?.Link(FieldWindowPackets.End());

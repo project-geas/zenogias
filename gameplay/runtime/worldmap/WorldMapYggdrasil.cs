@@ -57,8 +57,7 @@ public sealed partial class WorldMapYggdrasil
         _rules = rules; _map = map;
         if (map != null)
         {
-            foreach (var (address, code) in HeightWords)
-                if (map.Program.Code(address) != code) throw new System.IO.InvalidDataException($"Unverified Yggdrasil height: {address:x8} holds {map.Program.Code(address):x8}, expected {code:x8}.");
+            map.Program.Expect("Yggdrasil height", HeightWords);
             Y = travelMode switch
             {
                 4 or 5 => map.GroundHeight(x << 12, z << 12) - 0x40000,
@@ -139,10 +138,7 @@ public sealed partial class WorldMapYggdrasil
         else if (State == 0x2a && --Timer < 0) Done = true;
         if (moving && Move() == 3) State--;
         // 8008fda0..8008fe34: turn the drawn heading by the step toward the aim.
-        int difference = Aim - _saved;
-        if (Math.Abs(difference) > 0x800) difference += difference < 0 ? 0x1000 : -0x1000;
-        if (Math.Abs(difference) > _rules.Turn) Heading = _saved + (difference >= 0 ? _rules.Turn : -_rules.Turn);
-        Heading &= 0xfff; _saved = Heading;
+        Turn();
         // 8008fe44..8008fe8c: the wake (group 1) starts at the place (1f8000a8, its height +0x2c) turned by -(+0x70 >> 12) (cleared
         // at the init, 8008e1f0), the heading and the camera roll 8009bd3c (1f8000a0).
         if (Y is int y) Calls.Add(new(WorldMapCutsceneRoutines.EmitterStart, [1, 1, (short)(X >> 12), (short)(y >> 12), (short)(Z >> 12), 0x1f8000a0, 0, (short)Heading, Camera?.Roll ?? 0]));

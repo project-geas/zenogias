@@ -19,7 +19,7 @@ namespace Xeno.Tests.GearVm;
 /// (<see cref="BattleGears.RecordMatrices"/>) equal the GTE's at its 8002c700.</summary>
 internal static class PacketCases
 {
-    private static byte[] Hex(JsonElement e, string name) => Convert.FromHexString(e.GetProperty(name).GetString()!);
+    internal static byte[] Hex(JsonElement e, string name) => Convert.FromHexString(e.GetProperty(name).GetString()!);
     private static uint HexWord(string s) => Convert.ToUInt32(s, 16);
 
     private static GteRegisters Gte(JsonElement e)

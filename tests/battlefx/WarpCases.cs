@@ -67,14 +67,26 @@ internal static class WarpCases
     /// <summary>c3 54 inside the battle frame (800bac50's task loop -> the step -> 801fc898, whose VSync loop runs in the
     /// opcode): the frame stops right after it; the rest of that task's step and the tasks after it in the list run when the
     /// warp has ended (a: c3 54, e9 1, hold; b: e9 1, hold; e9 adds 2 to the object's x scale +06).</summary>
-    private static int Order(string image)
+    private static BattleEffectVm CreateWarpVm(string image)
     {
         byte[] module; using (var disc = Xeno.Disc.XenoDisc.OpenImage(image)) module = disc.DirectoryFile(BattleEffectBanks.ModuleDirectory, 6);
         var vm = new BattleEffectVm(new ShatterCases.Host(new())) { ModuleFile = _ => module, ModuleWanted = 6 };
         vm.StoreVram = (x, y, w, h) => new ushort[w * h]; vm.CaptureDisplay = () => null; vm.UploadVram = (x, y, w, h, words) => { }; vm.ClearVram = (x, y, w, h) => { };
         vm.LoadModule();
-        BattleEffectTask Task(string name, byte[] code) { var t = new BattleEffectTask { Name = name, Code = code, Cursor = 0, Ticker = BattleEffectTicker.EndsWithProgram }; t.Wait = 1; t.Set32(0x3c, 0x04000000); vm.Add(t); return t; }
-        var a = Task("a", [0xc3, 0x54, 0xe9, 1, 0, 0x30]); var b = Task("b", [0xe9, 1, 0, 0x30]);
+        return vm;
+    }
+
+    private static BattleEffectTask AddWarpTask(BattleEffectVm vm, string name, byte[] code)
+    {
+        var t = new BattleEffectTask { Name = name, Code = code, Cursor = 0, Ticker = BattleEffectTicker.EndsWithProgram };
+        t.Wait = 1; t.Set32(0x3c, 0x04000000); vm.Add(t);
+        return t;
+    }
+
+    private static int Order(string image)
+    {
+        var vm = CreateWarpVm(image);
+        var a = AddWarpTask(vm, "a", [0xc3, 0x54, 0xe9, 1, 0, 0x30]); var b = AddWarpTask(vm, "b", [0xe9, 1, 0, 0x30]);
         vm.Frame();
         string at = $"after c3 54: held {vm.FrameHeld} warp {vm.ScreenWarp != null} a {a.ObjectS16(6)} b {b.ObjectS16(6)}";
         int held = 0; while (vm.ScreenWarp != null && held < 1000) { vm.HoldFrame(); held++; }
@@ -93,15 +105,11 @@ internal static class WarpCases
     /// hold; e9 adds 2 to the object's x scale +06).</summary>
     private static int NestedOrder(string image)
     {
-        byte[] module; using (var disc = Xeno.Disc.XenoDisc.OpenImage(image)) module = disc.DirectoryFile(BattleEffectBanks.ModuleDirectory, 6);
-        var vm = new BattleEffectVm(new ShatterCases.Host(new())) { ModuleFile = _ => module, ModuleWanted = 6 };
-        vm.StoreVram = (x, y, w, h) => new ushort[w * h]; vm.CaptureDisplay = () => null; vm.UploadVram = (x, y, w, h, words) => { }; vm.ClearVram = (x, y, w, h) => { };
-        vm.LoadModule();
+        var vm = CreateWarpVm(image);
         // The animation bank: header at 0 (flags 0, program at +2 + 6, view table at +4 + 4 -> one entry), program at 8.
         byte[] bank = [0, 0, 6, 0, 4, 0, 0, 0, 0xc3, 0x54, 0xe9, 1, 0, 0x30];
-        BattleEffectTask Task(string name, byte[] code) { var t = new BattleEffectTask { Name = name, Code = code, Cursor = 0, Ticker = BattleEffectTicker.EndsWithProgram }; t.Wait = 1; t.Set32(0x3c, 0x04000000); vm.Add(t); return t; }
-        var a = Task("a", [0x82]); a.Animations = _ => (bank, 0);
-        var b = Task("b", [0xe9, 1, 0, 0x30]);
+        var a = AddWarpTask(vm, "a", [0x82]); a.Animations = _ => (bank, 0);
+        var b = AddWarpTask(vm, "b", [0xe9, 1, 0, 0x30]);
         vm.Frame();
         string at = $"after c3 54: held {vm.FrameHeld} warp {vm.ScreenWarp != null} a {a.ObjectS16(6)} b {b.ObjectS16(6)} outside {vm.WarpOutsideFrame}";
         int held = 0; while (vm.ScreenWarp != null && held < 1000) { vm.HoldFrame(); held++; }

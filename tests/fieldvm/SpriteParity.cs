@@ -24,10 +24,7 @@ internal static class SpriteParity
             FieldSceneData data;
             try { data = FieldSceneSource.Load(disc, field, shared); } catch (Exception) { continue; }
             var host = new UnboundFieldHost();
-            var vm = FieldInterpreter.ForArchive(data.Archive, new FieldVariableBank(new ScriptVariables(0, 0x400), new ScriptVariables(0x400, 0x400)), host);
-            foreach (var info in FieldOpcodes.All)
-                if (!vm.IsImplemented(info.Code) && info.Flow is OpcodeFlow.Next)
-                    vm.Register(info.Code, machine => machine.Advance(FieldOpcodes.Decode(machine.Code, machine.Entity.Pc).Length));
+            var vm = VramRun.CreateStubbedVm(data.Archive, host);
             try { vm.Start(); } catch (Exception) { failed++; }
             fields++;
             var mine = new[] { art.Dial.Decode(data.Vram), art.Glyphs.Decode(data.Vram), art.Shadow.Decode(data.Vram) };

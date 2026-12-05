@@ -45,7 +45,7 @@ internal static class MoverCases
         return failed == 0 && jumpsFailed == 0 ? 0 : 1;
     }
 
-    private static int[] Ints(JsonElement e) => e.EnumerateArray().Select(v => v.GetInt32()).ToArray();
+    private static int[] Ints(JsonElement e) => EncounterCases.Ints(e);
 
     private static string? Compare(JsonElement item, Dictionary<string, byte[]> raw, Xeno.Battling.BattlingArctangent arctangent)
     {

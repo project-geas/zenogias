@@ -47,11 +47,7 @@ public sealed class StatusScreenState
         _equipment.Recalculate(Character);Shown=CharacterEquipmentCatalog.Display(Character);_shown=Member;Recalculations++;
     }
     /// <summary>801d9704 with its third argument clear: the next or previous listed slot, wrapping.</summary>
-    private int Step(int slot,int direction)
-    {
-        do slot=(slot+direction+_party.Length)%_party.Length;while(_party[slot]<0);
-        return slot;
-    }
+    private int Step(int slot,int direction) => MainMenuState.StepParty(_party,slot,direction);
     /// <summary>One input code of the loop at 801e2c88 (jump table 801c51b4).</summary>
     public StatusScreenResult Press(int code)
     {

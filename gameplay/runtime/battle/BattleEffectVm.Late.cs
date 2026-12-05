@@ -60,13 +60,8 @@ public sealed partial class BattleEffectVm
     /// then the heading -ratan2(dz, dx) (800ba59c).</summary>
     private void JumpTo(BattleEffectTask task, int at)
     {
-        int ground = Terrain == null ? task.S16(0xa2) : Terrain.Ground(task.S16(0xa0), task.S16(0xa2), task.S16(0xa4), task.S32(0x78)).Height;
-        int y = task.S16(0xa2) < ground ? task.S16(0xa2) : ground;
-        int dx = task.S16(0xa0) - task.S16(2), dz = task.S16(0xa4) - task.S16(0xa);
+        JumpGeometry(task, out int heading, out int distance, out int y);
         int dy = unchecked((y << 16) - task.S32(4)) >> 16;
-        var arctangent = Arctangent ?? throw new BattleEffectException("The battle effect interpreter needs the kernel arctangent (8004b32c).");
-        int heading = -arctangent.Atan2(dz, dx);
-        int distance = Xeno.Battling.BattlingMath.SquareRoot0(unchecked((short)dx * (short)dx + (short)dz * (short)dz));
         int speed = task.S32(0x18) >> 11;
         if (distance == 0 || speed == 0) throw new BattleEffectException($"Battle effect 88 at 0x{at:x} (task {task.Name}): a jump with distance {distance} and speed +18 >> 11 = {speed} divides by zero (800ba70c / 800ba72c).");
         task.Set32(0x10, unchecked((-task.S32(0x1c) * distance) << 4) / speed + unchecked(task.S32(0x18) * dy) / distance);
@@ -153,7 +148,7 @@ public sealed class BattleStretchDrawing(BattleEffectTask task) : BattleModuleDr
         int left = 0x400, top = 0x400, right = -0x400, bottom = -0x400;
         for (int n = 0; n < count; n++)
         {
-            int at = n * Xeno.Disc.SpriteBank.PartSize, x = (short)(parts[at] | parts[at + 1] << 8), y = (short)(parts[at + 2] | parts[at + 3] << 8);
+            int at = n * Xeno.Disc.SpriteBank.PartSize, x = XenoBinary.S16(parts, at), y = XenoBinary.S16(parts, at + 2);
             if (y < top) top = y; if (x < left) left = x; if (bottom < y + parts[at + 7]) bottom = y + parts[at + 7]; if (right < x + parts[at + 6]) right = x + parts[at + 6];
         }
         return ((short)left, (short)top, (short)right, (short)bottom);
@@ -175,11 +170,17 @@ public sealed class BattleStretchDrawing(BattleEffectTask task) : BattleModuleDr
     /// (x, y), (x + w, y), (x, y + h), (x + w, y + h), the two x swapped when mirrored (+14 bit 4) and the two y when flipped
     /// (bit 5), plus the offset, each axis kept to 16 bits and shifted by the sprite's +40 bits 8..12 (RotTransPers4 8004a7bc
     /// projects them with z 0); u .. u + w - 1 and v .. v + h - 1 across them.</summary>
+    internal static void PartBounds(byte[] parts, int n, out int x0, out int x1, out int y0, out int y1)
+    {
+        int at = n * Xeno.Disc.SpriteBank.PartSize, x = XenoBinary.S16(parts, at), y = XenoBinary.S16(parts, at + 2);
+        int w = parts[at + 6], h = parts[at + 7]; uint flags = XenoBinary.U32(parts, at + 0x14);
+        x0 = (flags & 0x10) != 0 ? x + w : x; x1 = (flags & 0x10) != 0 ? x : x + w;
+        y0 = (flags & 0x20) != 0 ? y + h : y; y1 = (flags & 0x20) != 0 ? y : y + h;
+    }
+
     public static (int X, int Y)[] PartCorners(byte[] parts, int n, int dx, int dy, int shift)
     {
-        int at = n * Xeno.Disc.SpriteBank.PartSize, x = (short)(parts[at] | parts[at + 1] << 8), y = (short)(parts[at + 2] | parts[at + 3] << 8);
-        int w = parts[at + 6], h = parts[at + 7]; uint flags = BitConverter.ToUInt32(parts, at + 0x14);
-        int x0 = (flags & 0x10) != 0 ? x + w : x, x1 = (flags & 0x10) != 0 ? x : x + w, y0 = (flags & 0x20) != 0 ? y + h : y, y1 = (flags & 0x20) != 0 ? y : y + h;
+        PartBounds(parts, n, out int x0, out int x1, out int y0, out int y1);
         int X(int v) => (short)((short)(v + dx) << shift); int Y(int v) => (short)((short)(v + dy) << shift);
         return [(X(x0), Y(y0)), (X(x1), Y(y0)), (X(x0), Y(y1)), (X(x1), Y(y1))];
     }
@@ -245,9 +246,7 @@ public sealed class BattleTrailDrawing(BattleEffectTask task, int x, int y, int 
     /// v .. v + h - 1 across them).</summary>
     public static (short X, short Y)[]? PartCorners(byte[] parts, int n, int dx, int shift)
     {
-        int at = n * Xeno.Disc.SpriteBank.PartSize, x = (short)(parts[at] | parts[at + 1] << 8), y = (short)(parts[at + 2] | parts[at + 3] << 8);
-        int w = parts[at + 6], h = parts[at + 7]; uint flags = BitConverter.ToUInt32(parts, at + 0x14);
-        int x0 = (flags & 0x10) != 0 ? x + w : x, x1 = (flags & 0x10) != 0 ? x : x + w, y0 = (flags & 0x20) != 0 ? y + h : y, y1 = (flags & 0x20) != 0 ? y : y + h;
+        BattleStretchDrawing.PartBounds(parts, n, out int x0, out int x1, out int y0, out int y1);
         short X(int v) => (short)((short)(v + dx) << shift); short Y(int v) => (short)((short)v << shift);
         short left = X(x0), right = X(x1);
         if (right < 0) return null;

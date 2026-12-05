@@ -86,8 +86,7 @@ public sealed class WorldMapEffects
     public void TerrainTrail(WorldMapPackage map, int group, int x, int y, int z, int heading)
     {
         var program = map.Program;
-        foreach (var (address, code) in new (long, uint)[] { (0x8008c1fc, 0x0c024fc6), (0x8008c20c, 0x24030003), (0x8008c210, 0x14430015), (0x8008c250, 0x8e22005c), (0x8008c258, 0x0c022458), (0x8008c268, 0x0c022532) })
-            if (program.Code(address) != code) throw new InvalidDataException($"Unverified terrain trail 8008c1dc: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+        program.Expect("terrain trail 8008c1dc", (0x8008c1fc, 0x0c024fc6), (0x8008c20c, 0x24030003), (0x8008c210, 0x14430015), (0x8008c250, 0x8e22005c), (0x8008c258, 0x0c022458), (0x8008c268, 0x0c022532));
         if ((short)map.TerrainType(x, z) == 3) StartGroup(group, ((short)(x >> 12), (short)(y >> 12), (short)(z >> 12), 0), (0, (short)heading, 0));
         else StopGroup(group);
     }

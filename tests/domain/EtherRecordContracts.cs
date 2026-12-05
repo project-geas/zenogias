@@ -64,5 +64,5 @@ internal static class EtherRecordContracts
         checks++; if ((ether.Type & 255) != 0 || ether.Amount < low || ether.Amount >= low + low / 10 + 2) throw new Exception($"Ether mode-2 record: type {ether.Type} amount {ether.Amount}, expected {low}..{low + low / 10 + 1}.");
         Console.WriteLine($"ETHER_RECORD_PASS checks={checks} recovery={healed.Amount} mode2={ether.Amount}");
     }
-    private static void Check(CommandResult result) { if (!result.Succeeded) throw new Exception(result.Error); }
+    private static void Check(CommandResult result) => ContractHelpers.Check(result);
 }

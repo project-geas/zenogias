@@ -116,17 +116,17 @@ public sealed partial class BattleCamera
                 if (index == TargetTrack)
                 {
                     y -= (ushort)TrackValues[5];
-                    x += Scaled(-TrackValues[4] * BattlingMath.Sin(TrackValues[1]));
-                    z += Scaled(-TrackValues[4] * BattlingMath.Cos(TrackValues[1]));
+                    x += PsxMath.Round12(-TrackValues[4] * BattlingMath.Sin(TrackValues[1]));
+                    z += PsxMath.Round12(-TrackValues[4] * BattlingMath.Cos(TrackValues[1]));
                 }
                 if (index == EyeTrack)
                 {
-                    int rise = Scaled(TrackValues[3] * BattlingMath.Sin(TrackValues[2]));
-                    int reach = -Scaled(TrackValues[3] * BattlingMath.Cos(TrackValues[2]));
-                    x += Scaled(reach * BattlingMath.Sin(TrackValues[0]));
+                    int rise = PsxMath.Round12(TrackValues[3] * BattlingMath.Sin(TrackValues[2]));
+                    int reach = -PsxMath.Round12(TrackValues[3] * BattlingMath.Cos(TrackValues[2]));
+                    x += PsxMath.Round12(reach * BattlingMath.Sin(TrackValues[0]));
                     int lifted = y + (-rise - (ushort)TrackValues[6]);
                     y = lifted;
-                    z += Scaled(reach * BattlingMath.Cos(TrackValues[0]));
+                    z += PsxMath.Round12(reach * BattlingMath.Cos(TrackValues[0]));
                     var point = new BattlePoint((short)x, (short)y, (short)z);
                     if (PushOut(ref point, stage)) { x = (ushort)point.X; z = (ushort)point.Z; }
                     int ground = GroundAhead(buffer, stage, terrain);
@@ -166,8 +166,7 @@ public sealed partial class BattleCamera
         TrackCut = 0;
     }
 
-    private static int Half(int value) => (short)((value + (int)((uint)value >> 31)) >> 1);
-    private static int Scaled(int product) => (product < 0 ? product + 0xfff : product) >> 12;
+    private static int Half(int value) => (short)PsxMath.Half(value);
 
     /// <summary>800b0ff4(drawn target, point) -> 800b0d70: the x/z direction from the point to the target (512 long);
     /// among the Gears (slots 0..10, +34 set) whose top (root y - height 800aa600) lies above the point, the widest whose

@@ -13,7 +13,7 @@ namespace Xeno.Tests.GearVm;
 /// record byte, the index and both accumulators after the steps.</summary>
 internal static class BuilderCases
 {
-    private static DamagePacket[] Packets(JsonElement step)
+    internal static DamagePacket[] Packets(JsonElement step)
     {
         var amounts = step.GetProperty("amounts").EnumerateArray().Select(e => e.GetInt32()).ToArray();
         var types = step.GetProperty("types").EnumerateArray().Select(e => e.GetInt32()).ToArray();
@@ -70,14 +70,7 @@ internal static class BuilderCases
                 if (mine != expected[i]) differences.Add($"r{i / BattleActionRecords.Size}+{i % BattleActionRecords.Size:x2} {mine:x}!={expected[i]:x2}");
             }
             if (records.Index != item.GetProperty("index").GetInt32()) differences.Add($"index {records.Index}!={item.GetProperty("index").GetInt32()}");
-            var types0 = Convert.FromHexString(item.GetProperty("accumulated_types").GetString()!);
-            var amounts0 = Convert.FromHexString(item.GetProperty("accumulated_amounts").GetString()!);
-            for (int slot = 0; slot < BattleState.SlotCount; slot++)
-            {
-                if (records.AccumulatedType(slot) != types0[slot]) differences.Add($"800d2d5c+{slot:x} {records.AccumulatedType(slot):x}!={types0[slot]:x2}");
-                int amount = amounts0[2 * slot] | amounts0[2 * slot + 1] << 8;
-                if (records.AccumulatedAmount(slot) != amount) differences.Add($"800d2d70+{2 * slot:x} {records.AccumulatedAmount(slot):x}!={amount:x4}");
-            }
+            RecordCases.CompareAccumulated(records, item, differences);
             if (differences.Count == 0) continue;
             failed++; if (failed <= 20) Console.WriteLine($"FAIL case {total - 1}: {string.Join(", ", differences.Take(8))}");
         }

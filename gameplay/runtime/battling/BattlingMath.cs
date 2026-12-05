@@ -102,7 +102,7 @@ public static class BattlingMath
     ];
 
     // SQR on IR: the coprocessor squares the low 16 bits of each word.
-    static int Square(int value)=>(short)value*(short)value;
+    static int Square(int value) => PsxMath.Square16(value);
 
     /// <summary>Program 80088754: SquareRoot0 of X squared plus Z squared of a long vector. Each component is
     /// truncated to s16 before squaring, the Y square is computed and not added, and the sum wraps in 32
@@ -139,8 +139,7 @@ public static class BattlingMath
     /// its negation with the sine negated; every product is shifted right by 12 on its own, in the retail order.</summary>
     public static void RotMatrixYXZ(short angleX, short angleY, short angleZ, ref BattlingMatrix matrix)
     {
-        static (int Sin, int Cos) Pair(int angle) => angle >= 0 ? (Sine[angle & 0xfff], Cosine[angle & 0xfff]) : (-Sine[-angle & 0xfff], Cosine[-angle & 0xfff]);
-        var (sinX, cosX) = Pair(angleX); var (sinY, cosY) = Pair(angleY); var (sinZ, cosZ) = Pair(angleZ);
+        var (sinX, cosX) = SinCos(angleX); var (sinY, cosY) = SinCos(angleY); var (sinZ, cosZ) = SinCos(angleZ);
         matrix.M12=(short)-sinX;
         matrix.M02=(short)(sinY*cosX>>12);
         matrix.M22=(short)(cosY*cosX>>12);
@@ -155,7 +154,7 @@ public static class BattlingMath
 
     // The sine/cosine pair of an s16 angle as 8004a92c, 8004ae4c and 8004afec read table 800523f0: the low 12 bits of a
     // non-negative angle, of the negation of a negative one with the sine negated.
-    static (int Sin, int Cos) SinCos(int angle) => angle >= 0 ? (Sine[angle & 0xfff], Cosine[angle & 0xfff]) : (-Sine[-angle & 0xfff], Cosine[-angle & 0xfff]);
+    public static (int Sin, int Cos) SinCos(int angle) => angle >= 0 ? (Sine[angle & 0xfff], Cosine[angle & 0xfff]) : (-Sine[-angle & 0xfff], Cosine[-angle & 0xfff]);
 
     /// <summary>Kernel RotMatrixY 8004afec: the rotation about Y applied in front of the matrix (rows 0 and 2 become
     /// (cos.row0 + sin.row2) &gt;&gt; 12 and (cos.row2 - sin.row0) &gt;&gt; 12 from the old rows, 32-bit products, each
@@ -216,9 +215,8 @@ public static class BattlingMath
     /// routine's order.</summary>
     public static void RotMatrixZyx(short angleX, short angleY, short angleZ, ref BattlingMatrix matrix)
     {
-        static (int Sin, int Cos) Pair(short angle) => angle < 0 ? (-Sine[-angle & 0xfff], Cosine[-angle & 0xfff]) : (Sine[angle & 0xfff], Cosine[angle & 0xfff]);
         static int P(int a, int b) => unchecked(a * b) >> 12;
-        var (sinX, cosX) = Pair(angleX); var (sinY, cosY) = Pair(angleY); var (sinZ, cosZ) = Pair(angleZ);
+        var (sinX, cosX) = SinCos(angleX); var (sinY, cosY) = SinCos(angleY); var (sinZ, cosZ) = SinCos(angleZ);
         matrix.M20 = (short)-sinY;                                                    // 8004ac90 / 8004ac58
         matrix.M21 = (short)P(sinX, cosY); matrix.M22 = (short)P(cosX, cosY);
         matrix.M00 = (short)P(cosY, cosZ); matrix.M10 = (short)P(sinZ, cosY);
@@ -281,24 +279,24 @@ public static class BattlingMath
         result=composed;
     }
 
+    private static short Scale16(short value, int factor) => unchecked((short)(value * factor >> 12));
+
     /// <summary>Kernel ScaleMatrixL 8004974c: row i of the rotation times scale i (32-bit product, shifted right by 12, kept to
     /// its low 16 bits).</summary>
     public static void ScaleMatrixRows(ref BattlingMatrix matrix, int x, int y, int z)
     {
-        static short Scale(short value, int factor) => unchecked((short)(value * factor >> 12));
-        matrix.M00=Scale(matrix.M00,x); matrix.M01=Scale(matrix.M01,x); matrix.M02=Scale(matrix.M02,x);
-        matrix.M10=Scale(matrix.M10,y); matrix.M11=Scale(matrix.M11,y); matrix.M12=Scale(matrix.M12,y);
-        matrix.M20=Scale(matrix.M20,z); matrix.M21=Scale(matrix.M21,z); matrix.M22=Scale(matrix.M22,z);
+        matrix.M00=Scale16(matrix.M00,x); matrix.M01=Scale16(matrix.M01,x); matrix.M02=Scale16(matrix.M02,x);
+        matrix.M10=Scale16(matrix.M10,y); matrix.M11=Scale16(matrix.M11,y); matrix.M12=Scale16(matrix.M12,y);
+        matrix.M20=Scale16(matrix.M20,z); matrix.M21=Scale16(matrix.M21,z); matrix.M22=Scale16(matrix.M22,z);
     }
 
     /// <summary>Kernel ScaleMatrix 80049dcc: column j of the rotation times scale j (32-bit product), shifted right by
     /// 12 and kept to its low 16 bits (no saturation, unlike 800731f8).</summary>
     public static void ScaleMatrix(ref BattlingMatrix matrix, int x, int y, int z)
     {
-        static short Scale(short value, int factor) => unchecked((short)(value * factor >> 12));
-        matrix.M00=Scale(matrix.M00,x); matrix.M10=Scale(matrix.M10,x); matrix.M20=Scale(matrix.M20,x);
-        matrix.M01=Scale(matrix.M01,y); matrix.M11=Scale(matrix.M11,y); matrix.M21=Scale(matrix.M21,y);
-        matrix.M02=Scale(matrix.M02,z); matrix.M12=Scale(matrix.M12,z); matrix.M22=Scale(matrix.M22,z);
+        matrix.M00=Scale16(matrix.M00,x); matrix.M10=Scale16(matrix.M10,x); matrix.M20=Scale16(matrix.M20,x);
+        matrix.M01=Scale16(matrix.M01,y); matrix.M11=Scale16(matrix.M11,y); matrix.M21=Scale16(matrix.M21,y);
+        matrix.M02=Scale16(matrix.M02,z); matrix.M12=Scale16(matrix.M12,z); matrix.M22=Scale16(matrix.M22,z);
     }
 
     /// <summary>Kernel 80049cec (ApplyMatrixSV into longs) and RotTrans 8004a6dc (with the translation): MVMVA of the

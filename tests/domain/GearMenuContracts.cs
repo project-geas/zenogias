@@ -10,13 +10,8 @@ namespace Xeno.Tests.Domain;
 /// <summary>The native Gear entry against the original routines (tests/validate_menu_gear.py).</summary>
 internal static class GearMenuContracts
 {
-    private static void Require(bool condition,string message) { if(!condition)throw new Exception(message); }
-    private static ItemStack[] Bank(JsonElement source)
-    {
-        var bank=new ItemStack[source[0].GetArrayLength()];
-        for(int slot=0;slot<bank.Length;slot++)bank[slot]=new() {Item=source[0][slot].GetInt32(),Quantity=source[1][slot].GetInt32()};
-        return bank;
-    }
+    private static void Require(bool condition,string message) => ContractHelpers.Require(condition,message);
+    private static ItemStack[] Bank(JsonElement source) => ContractHelpers.Bank(source);
     internal static XenoWorld Load(JsonElement state)
     {
         var world=new XenoWorld();int id=0;

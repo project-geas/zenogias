@@ -10,23 +10,10 @@ namespace Xeno.Tests.FieldVm;
 /// <summary>Runs retail_window_cases.py's frames (800805f4 + 8008004c in the sandbox) through FieldDialogueWindows.Frame.</summary>
 internal static class WindowCases
 {
-    private sealed class Source(JsonElement font) : IFieldTextSource
-    {
-        public int FontLead => font.GetProperty("lead").GetInt32();
-        public int FontNarrow => font.GetProperty("narrow").GetInt32();
-        public int FontTrail => font.GetProperty("trail").GetInt32();
-        public int FontBase => font.GetProperty("base").GetInt32();
-        public TextCursor SystemMember(int member) => throw new NotSupportedException();
-        public TextCursor Name(int slot) => throw new NotSupportedException();
-        public int PartyName(int code) => throw new NotSupportedException();
-        public int ItemName(int code) => throw new NotSupportedException();
-        public ReadOnlySpan<byte> Glyph(int lead, int code) => throw new NotSupportedException();
-    }
-
     public static int Run(string path)
     {
         using var document = JsonDocument.Parse(System.IO.File.ReadAllBytes(path));
-        var root = document.RootElement; var source = new Source(root.GetProperty("font")); long messageBase = root.GetProperty("message_base").GetInt64();
+        var root = document.RootElement; var source = new TextCases.Source(root.GetProperty("font")); long messageBase = root.GetProperty("message_base").GetInt64();
         int cases = 0, frames = 0, failed = 0;
         foreach (var item in root.GetProperty("cases").EnumerateArray())
         {

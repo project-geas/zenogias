@@ -66,40 +66,39 @@ public static class MenuGearShopScreen
     /// option clears +53h (801d5b00); the options' loop sets it after a frame that left the camera still ([work+329h] 0, 801d5928).</param>
     public static void Main(MenuProgram program, XenoFont font, MenuGearShopView view, MenuOrderTable table, MenuGearShopDecorations? decorations = null, int? returning = null, bool marks = true)
     {
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
         if (returning is < 2)
         {
-            Add(MenuPacket.DrawMode(5, false, false, 0));
-            MenuMainScreen.Arc(program, view.Cursor, packet => Add(MenuArcs.Faded(packet, 0x20)), Entries, ArcTable);
-            if (decorations is { Linked: true }) decorations.Draw(program, Add); else Panel(program, view, Add);
-            program.Glyphs.Emit(Add, 0x166, 0x108, 0x18);
+            table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+            MenuMainScreen.Arc(program, view.Cursor, packet => table.AddElement(MenuArcs.Faded(packet, 0x20)), Entries, ArcTable);
+            if (decorations is { Linked: true }) decorations.Draw(program, table.AddElement); else Panel(program, view, table.AddElement);
+            program.Glyphs.Emit(table.AddElement, 0x166, 0x108, 0x18);
             return;
         }
-        if (returning == 2 && view.Option is { } first) MenuMainScreen.Cursor(program, first + OptionPlaces, Add, CursorX, CursorY);
+        if (returning == 2 && view.Option is { } first) MenuMainScreen.Cursor(program, first + OptionPlaces, table.AddElement, CursorX, CursorY);
         else if (view.Option is { } option)
         {
             int shift = view.Cursor == TuneUp ? 4 : 0, place = option + OptionPlaces;
-            Add(MenuShopScreen.TextItem(program, font, option, OptionTexts + (uint)shift, OptionOffsets + (uint)shift * 4, ItemRowBase, program.Word(CursorX + (uint)place * 4), program.Word(CursorY + (uint)place * 4)));
-            MenuMainScreen.Cursor(program, place, Add, CursorX, CursorY);
+            table.AddElement(MenuShopScreen.TextItem(program, font, option, OptionTexts + (uint)shift, OptionOffsets + (uint)shift * 4, ItemRowBase, program.Word(CursorX + (uint)place * 4), program.Word(CursorY + (uint)place * 4)));
+            MenuMainScreen.Cursor(program, place, table.AddElement, CursorX, CursorY);
         }
         else
         {
             // 801ca7e4: the text item of the cursor's entry ([work+33ch]+ch + item set by 801ccee8 for the cursor only).
-            Add(MenuShopScreen.TextItem(program, font, view.Cursor, ItemTexts, ItemOffsets, ItemRowBase, program.Word(CursorX + (uint)view.Cursor * 4), program.Word(CursorY + (uint)view.Cursor * 4)));
-            MenuMainScreen.Cursor(program, view.Cursor, Add, CursorX, CursorY);
+            table.AddElement(MenuShopScreen.TextItem(program, font, view.Cursor, ItemTexts, ItemOffsets, ItemRowBase, program.Word(CursorX + (uint)view.Cursor * 4), program.Word(CursorY + (uint)view.Cursor * 4)));
+            MenuMainScreen.Cursor(program, view.Cursor, table.AddElement, CursorX, CursorY);
         }
-        if (marks) for (int i = 0; i < 2; i++) program.Glyphs.Emit(Add, 0x164 + i, program.Word(MarkX + (uint)i * 4), 0x64);
+        if (marks) for (int i = 0; i < 2; i++) program.Glyphs.Emit(table.AddElement, 0x164 + i, program.Word(MarkX + (uint)i * 4), 0x64);
         if (view.Option is { } open)
         {
-            MenuMainScreen.Arc(program, view.Cursor, packet => Add(MenuArcs.Faded(packet, 0x20)), Entries, ArcTable);
-            MenuArcs.Options(program, 0, view.Cursor, open, OptionCount(program, view.Cursor), Add, OptionTable);
+            MenuMainScreen.Arc(program, view.Cursor, packet => table.AddElement(MenuArcs.Faded(packet, 0x20)), Entries, ArcTable);
+            MenuArcs.Options(program, 0, view.Cursor, open, OptionCount(program, view.Cursor), table.AddElement, OptionTable);
         }
-        else if (view.ArcUndimmed) MenuMainScreen.Arc(program, view.Cursor, packet => Add(MenuArcs.Undimmed(packet)), Entries, ArcTable);
-        else MenuMainScreen.Arc(program, view.Cursor, Add, Entries, ArcTable);
+        else if (view.ArcUndimmed) MenuMainScreen.Arc(program, view.Cursor, packet => table.AddElement(MenuArcs.Undimmed(packet)), Entries, ArcTable);
+        else MenuMainScreen.Arc(program, view.Cursor, table.AddElement, Entries, ArcTable);
         // 801ce82c: the decorations while they are linked (+65h: retracting after a sub-screen, 801cff18), else the panel (+66h).
-        if (decorations is { Linked: true }) decorations.Draw(program, Add); else Panel(program, view, Add);
+        if (decorations is { Linked: true }) decorations.Draw(program, table.AddElement); else Panel(program, view, table.AddElement);
         // 801c7340: the merchant's mark, glyph 166h at (108h, 18h), linked by 801c94cc([work+454h]+80h).
-        program.Glyphs.Emit(Add, 0x166, 0x108, 0x18);
+        program.Glyphs.Emit(table.AddElement, 0x166, 0x108, 0x18);
     }
 
     /// <summary>The Gear merchant's unfold: 801cd310(5, its arc table), five steps over the four entries.</summary>
@@ -113,12 +112,11 @@ public static class MenuGearShopScreen
     public static bool Opening(MenuProgram program, XenoFont font, MenuGearShopView view, int frame, MenuOrderTable table)
     {
         if (frame > UnfoldSteps * 2) { Main(program, font, view, table); return true; }
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        if (frame == UnfoldSteps * 2) for (int i = 0; i < 2; i++) program.Glyphs.Emit(Add, 0x164 + i, program.Word(MarkX + (uint)i * 4), 0x64);
-        MenuMainScreen.ArcUnfold(program, Math.Min(frame / 2 + 1, UnfoldSteps), UnfoldSteps, Add, Entries, ArcTable);
-        Panel(program, view, Add);
-        program.Glyphs.Emit(Add, 0x166, 0x108, 0x18);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        if (frame == UnfoldSteps * 2) for (int i = 0; i < 2; i++) program.Glyphs.Emit(table.AddElement, 0x164 + i, program.Word(MarkX + (uint)i * 4), 0x64);
+        MenuMainScreen.ArcUnfold(program, Math.Min(frame / 2 + 1, UnfoldSteps), UnfoldSteps, table.AddElement, Entries, ArcTable);
+        Panel(program, view, table.AddElement);
+        program.Glyphs.Emit(table.AddElement, 0x166, 0x108, 0x18);
         return false;
     }
 
@@ -134,13 +132,12 @@ public static class MenuGearShopScreen
     public static bool OptionsOpening(MenuProgram program, XenoFont font, MenuGearShopView view, int count, int frame, MenuOrderTable table)
     {
         if (frame > OptionFrames(count)) { Main(program, font, view, table); return true; }
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        for (int i = 0; i < 2; i++) program.Glyphs.Emit(Add, 0x164 + i, program.Word(MarkX + (uint)i * 4), 0x64);
-        MenuMainScreen.Arc(program, view.Cursor, packet => Add(MenuArcs.Faded(packet, 0x20)), Entries, ArcTable);
-        MenuArcs.OptionsUnfold(program, OptionTable + (uint)(view.Cursor * 32), frame, Add);
-        Panel(program, view, Add);
-        program.Glyphs.Emit(Add, 0x166, 0x108, 0x18);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        for (int i = 0; i < 2; i++) program.Glyphs.Emit(table.AddElement, 0x164 + i, program.Word(MarkX + (uint)i * 4), 0x64);
+        MenuMainScreen.Arc(program, view.Cursor, packet => table.AddElement(MenuArcs.Faded(packet, 0x20)), Entries, ArcTable);
+        MenuArcs.OptionsUnfold(program, OptionTable + (uint)(view.Cursor * 32), frame, table.AddElement);
+        Panel(program, view, table.AddElement);
+        program.Glyphs.Emit(table.AddElement, 0x166, 0x108, 0x18);
         return false;
     }
 
@@ -163,33 +160,14 @@ public static class MenuGearShopScreen
         Figure(program, view.Weight, 4, 5, 4, true, add);
     }
 
-    private static void Figure(MenuProgram program, uint value, int first, int count, int place, bool byPosition, Action<MenuPacket> add)
-    {
-        Span<int> digits = stackalloc int[MainMenuPanel.NumberDigits]; MainMenuPanel.Number(value, digits);
-        int x = program.Half(Figures + (uint)place * 4), y = program.Half(Figures + (uint)place * 4 + 2), drawn = 0;
-        for (int i = 0; i < count; i++)
-        {
-            int digit = digits[first + i]; if (digit == MainMenuPanel.Blank) continue;
-            program.Glyphs.Emit(add, digit, x + 8 * (byPosition ? i : drawn), y);
-            drawn++;
-        }
-    }
+    private static void Figure(MenuProgram program, uint value, int first, int count, int place, bool byPosition, Action<MenuPacket> add) =>
+        MenuCharacterPage.Figure(program, value, first, count, program.Half(Figures + (uint)place * 4), program.Half(Figures + (uint)place * 4 + 2), byPosition, add);
 
     /// <summary>The text items' menu texts (801d6a20 bytes), rendered two to a strip as the merchant's.</summary>
-    public static int[] ItemTextIds(MenuProgram program)
-    {
-        var ids = new int[Items];
-        for (int i = 0; i < Items; i++) ids[i] = program.Byte(ItemTexts + (uint)i);
-        return ids;
-    }
+    public static int[] ItemTextIds(MenuProgram program) => program.ByteArray(ItemTexts, Items);
 
     /// <summary>The option texts of entry <paramref name="entry"/> (801d6a24 + 4 for Tune-up), rendered as the first screen's.</summary>
-    public static int[] OptionTextIds(MenuProgram program, int entry)
-    {
-        var ids = new int[Items]; uint at = OptionTexts + (entry == TuneUp ? 4u : 0u);
-        for (int i = 0; i < Items; i++) ids[i] = program.Byte(at + (uint)i);
-        return ids;
-    }
+    public static int[] OptionTextIds(MenuProgram program, int entry) => program.ByteArray(OptionTexts + (entry == TuneUp ? 4u : 0u), Items);
 
     /// <summary>The first screen of <paramref name="state"/>: its cursor and the pilot's Gear record.</summary>
     public static MenuGearShopView View(GearShopState state)

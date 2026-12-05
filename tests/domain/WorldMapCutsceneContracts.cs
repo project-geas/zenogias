@@ -13,13 +13,16 @@ namespace Xeno.Tests.Domain;
 /// destination. The program is the installed disc's.</summary>
 internal static class WorldMapCutsceneContracts
 {
+    private static WorldMapPackage GetPackage(Xeno.Disc.XenoDiscSet set, WorldMapProgram program, System.Collections.Generic.Dictionary<int, WorldMapPackage> packages, int record) =>
+        packages.TryGetValue(record, out var package) ? package : packages[record] = WorldMapPackage.Load(set, 1, record, program);
+
     public static void Run(string path, string discs)
     {
         using var document = JsonDocument.Parse(File.ReadAllText(path));
         using var set = Xeno.Disc.XenoDiscSet.Open(discs);
         var program = WorldMapProgram.Load(set.Disc(1));
         var packages = new System.Collections.Generic.Dictionary<int, WorldMapPackage>();
-        WorldMapPackage Package(int mode) { int record = program.MapRecord(mode, 0); if (!packages.TryGetValue(record, out var package)) packages[record] = package = WorldMapPackage.Load(set, 1, record, program); return package; }
+        WorldMapPackage Package(int mode) => GetPackage(set, program, packages, program.MapRecord(mode, 0));
         int cases = 0, frames = 0, slots = 0, instanceRecords = 0, calls = 0, effectFrames = 0, drawFrames = 0, packetFrames = 0, writtenFrames = 0, cloudFrames = 0, cloudQuads = 0; long liveParticles = 0, drawnPackets = 0; var modes = new System.Collections.Generic.SortedSet<int>();
         foreach (var expected in document.RootElement.EnumerateArray())
         {
@@ -215,7 +218,7 @@ internal static class WorldMapCutsceneContracts
                 // The oracle rows are places: a frame moves when its place differs from the last (the leader's velocity).
                 owner.FootTrail(last != null && (last[0] != place[0] || last[2] != place[2]), place[0], place[1], place[2], place[3]); last = place;
                 owner.Follow(place[0], place[2]); owner.CameraFrame(row.GetProperty("held").GetInt32(), place[3]); cameraFrames++;
-                static int[] Ints(JsonElement array) => array.EnumerateArray().Select(value => value.GetInt32()).ToArray();
+                static int[] Ints(JsonElement array) => ContractHelpers.Ints(array);
                 var c = camera; var view = c.View;
                 int[] mine = [view.M00, view.M01, view.M02, view.M10, view.M11, view.M12, view.M20, view.M21, view.M22, view.Tx, view.Ty, view.Tz];
                 void Same(string what, int[] own, int[] retail) { if (!own.SequenceEqual(retail)) throw new Exception($"{where}: {what} [{string.Join(',', own)}], retail [{string.Join(',', retail)}]."); }
@@ -255,7 +258,7 @@ internal static class WorldMapCutsceneContracts
         var words = returned.GetProperty("words");
         owner.ReturnFromBattle();
         var c = owner.Camera!; var view = c.View;
-        static int[] Ints(JsonElement array) => array.EnumerateArray().Select(value => value.GetInt32()).ToArray();
+        static int[] Ints(JsonElement array) => ContractHelpers.Ints(array);
         void Same(string what, int[] own, int[] retail) { if (!own.SequenceEqual(retail)) throw new Exception($"{where}: {what} [{string.Join(',', own)}], retail [{string.Join(',', retail)}]."); }
         void Word(string what, int own, string key) => Same(what, [own], [words.GetProperty(key).GetInt32()]);
         Word("L2+R2 held 8009c7e8", owner.ToggleHeld ? 1 : 0, "toggle_held");
@@ -288,7 +291,7 @@ internal static class WorldMapCutsceneContracts
         {
             var v = row.EnumerateArray().Select(value => value.GetInt64()).ToArray();
             int record = (int)v[0];
-            if (!packages.TryGetValue(record, out var package)) packages[record] = package = WorldMapPackage.Load(set, 1, record, program);
+            var package = GetPackage(set, program, packages, record);
             int mine = package.SurfaceHeight((int)v[1], (int)v[2], (int)v[3], (int)v[4]);
             if (mine != (int)v[5]) throw new Exception($"Surface of record {record} at ({v[1]:x}, {v[2]:x}) clock {v[3]:x} phase {v[4]:x}: {mine:x}, retail {v[5]:x}.");
             points++; if (mine != 0) nonzero++; records.Add(record);

@@ -205,7 +205,7 @@ public sealed partial class PortableFieldStage
             _walkmesh.Materials[material] = MaterialWord(_walkmesh.Materials[material], part, value);
     }
 
-    public new int SurfaceMaterial(int actor)
+    private bool TrySurfaceMaterialIndex(int actor, out int material)
     {
         int layer = ActorLayer(actor);
         if ((uint)layer < (uint)_walkmesh.Layers.Length - 1)
@@ -214,26 +214,20 @@ public sealed partial class PortableFieldStage
             var tris = _walkmesh.Layers[layer].Triangles;
             if ((uint)tri < (uint)tris.Length)
             {
-                int mat = tris[tri].Material;
-                if ((uint)mat < (uint)_walkmesh.Materials.Length)
-                    return unchecked((int)_walkmesh.Materials[mat]);
+                material = tris[tri].Material;
+                return true;
             }
         }
-        return Actor(actor).Material;
+        material = 0;
+        return false;
     }
 
-    public new int SurfaceMaterialIndex(int actor)
-    {
-        int layer = ActorLayer(actor);
-        if ((uint)layer < (uint)_walkmesh.Layers.Length - 1)
-        {
-            int tri = Actor(actor).Triangles[layer & 3];
-            var tris = _walkmesh.Layers[layer].Triangles;
-            if ((uint)tri < (uint)tris.Length)
-                return tris[tri].Material;
-        }
-        return 0;
-    }
+    public new int SurfaceMaterial(int actor) =>
+        TrySurfaceMaterialIndex(actor, out int mat) && (uint)mat < (uint)_walkmesh.Materials.Length
+            ? unchecked((int)_walkmesh.Materials[mat])
+            : Actor(actor).Material;
+
+    public new int SurfaceMaterialIndex(int actor) => TrySurfaceMaterialIndex(actor, out int mat) ? mat : 0;
     public new int Ratan2(int a, int b) => _arctangent.Atan2(a, b);
 
     public new int OverlayHalf(int address)
@@ -410,21 +404,23 @@ public sealed partial class PortableFieldStage
             return;
         }
         float Channel(int value, int step) => Math.Clamp((value + (long)step * effect.Ticks) / 65280f, 0f, 1f);
-        var (blend, gain, alpha) = effect.Mode switch
-        {
-            0 => (PortableScreenBlend.Mix, 1f, 0.5f),
-            1 => (PortableScreenBlend.Add, 1f, 1f),
-            2 => (PortableScreenBlend.Subtract, 1f, 1f),
-            3 => (PortableScreenBlend.Add, 0.25f, 1f),
-            _ => (PortableScreenBlend.Mix, 1f, 1f),
-        };
+        var (blend, gain, alpha) = ScreenBlend(effect.Mode);
         var color = new Rgba32(
-            (byte)Math.Clamp((int)MathF.Round(Channel(effect.Red, effect.RedStep) * 255f), 0, 255),
-            (byte)Math.Clamp((int)MathF.Round(Channel(effect.Green, effect.GreenStep) * 255f), 0, 255),
-            (byte)Math.Clamp((int)MathF.Round(Channel(effect.Blue, effect.BlueStep) * 255f), 0, 255),
-            (byte)Math.Clamp((int)MathF.Round(alpha * 255f), 0, 255));
+            PsxMath.ClipByte((int)MathF.Round(Channel(effect.Red, effect.RedStep) * 255f)),
+            PsxMath.ClipByte((int)MathF.Round(Channel(effect.Green, effect.GreenStep) * 255f)),
+            PsxMath.ClipByte((int)MathF.Round(Channel(effect.Blue, effect.BlueStep) * 255f)),
+            PsxMath.ClipByte((int)MathF.Round(alpha * 255f)));
         _mount.Field.SetScreenColorEffect(color, Math.Max(1, (int)effect.Ticks), blend, false, gain, releaseWhenZero: true);
     }
+
+    internal static (PortableScreenBlend Blend, float Gain, float Alpha) ScreenBlend(int mode) => mode switch
+    {
+        0 => (PortableScreenBlend.Mix, 1f, 0.5f),
+        1 => (PortableScreenBlend.Add, 1f, 1f),
+        2 => (PortableScreenBlend.Subtract, 1f, 1f),
+        3 => (PortableScreenBlend.Add, 0.25f, 1f),
+        _ => (PortableScreenBlend.Mix, 1f, 1f),
+    };
 
     public new void FieldChangeRequested()
     {
@@ -478,24 +474,7 @@ public sealed partial class PortableFieldStage
         if ((uint)member >= (uint)_spriteMembers.Count) return;
         if (!_spriteBanks.TryGetValue(member, out var bank))
             _spriteBanks[member] = bank = new SpriteBank(_spriteMembers[member].ToArray());
-        placement.UploadPalettes(bank, Vram);
-        var key = (member, placement.Clut.X, placement.Clut.Y, placement.Variant);
-        if (!_decodedSpriteBanks.TryGetValue(key, out var built))
-        {
-            built = Xeno.Ui.PortableCharacterBankBuilder.FromSpriteBank(
-                bank,
-                SpriteHost.Field,
-                placement.Sheet(Vram),
-                placement.Variant,
-                $"f{FieldId}_m{member}_v{placement.Variant}");
-            _decodedSpriteBanks[key] = built;
-        }
-        if (built.Bank.Frames.Count > 0)
-        {
-            _mount.Field.SetCharacter(id, built.Bank, built.Images);
-            _mount.Field.SetCharacterVisibility(id, true);
-        }
-        SetUpSpriteTask(actor, setup, bank, placement);
+        BindActorSprite(actor, id, setup, placement, bank, member, $"f{FieldId}_m{member}_v{placement.Variant}");
     }
 
     public new void PartyMemberSprite(int actor, int character, int slot, int clutBank = 1)
@@ -512,8 +491,13 @@ public sealed partial class PortableFieldStage
                 : character;
         if (!_partyBanks.TryGetValue(drawing, out var bank))
             _partyBanks[drawing] = bank = new SpriteBank(XenoDisc.Unpack(ReadFieldFile(drawing + 5)));
+        BindActorSprite(actor, id, setup, placement, bank, 10000 + drawing, $"party_d{drawing}_s{slot}");
+    }
+
+    private void BindActorSprite(int actor, string id, in FieldSpriteSetup setup, FieldSpritePlacement placement, SpriteBank bank, int cacheKey, string bankName)
+    {
         placement.UploadPalettes(bank, Vram);
-        var key = (10000 + drawing, placement.Clut.X, placement.Clut.Y, placement.Variant);
+        var key = (cacheKey, placement.Clut.X, placement.Clut.Y, placement.Variant);
         if (!_decodedSpriteBanks.TryGetValue(key, out var built))
         {
             built = Xeno.Ui.PortableCharacterBankBuilder.FromSpriteBank(
@@ -521,7 +505,7 @@ public sealed partial class PortableFieldStage
                 SpriteHost.Field,
                 placement.Sheet(Vram),
                 placement.Variant,
-                $"party_d{drawing}_s{slot}");
+                bankName);
             _decodedSpriteBanks[key] = built;
         }
         if (built.Bank.Frames.Count > 0)

@@ -101,7 +101,7 @@ public sealed class FieldParticleGroups
         Array.Fill(Owner, (short)-1);
     }
 
-    private short OverlayHalf(int address) => BitConverter.ToInt16(_overlay, address - OverlayBase);
+    private short OverlayHalf(int address) => XenoBinary.S16(_overlay, address - OverlayBase);
 
     /// <summary>800a99a8(actor): a free group (800a98b4: the first of 64 with 800b14b0 clear; none: -1, nothing started)
     /// takes the actor and a copy of the eight templates; each bank with particles gets count records (live 0) built by
@@ -369,12 +369,9 @@ public sealed class FieldParticleGroups
     /// low 12 bits with the sine negated.</summary>
     public static GteMatrix RotMatrixZyx(short ax, short ay, short az)
     {
-        static (int Sin, int Cos) Pair(int angle) => angle >= 0 ? (Xeno.Battling.BattlingMath.Sin(angle), Xeno.Battling.BattlingMath.Cos(angle)) : (-Xeno.Battling.BattlingMath.Sin(-angle), Xeno.Battling.BattlingMath.Cos(-angle));
-        var (sx, cx) = Pair(ax); var (sy, cy) = Pair(ay); var (sz, cz) = Pair(az);
-        int sxsy = sx * sy >> 12, cxsy = cx * sy >> 12;
-        return new((short)(cy * cz >> 12), (short)((sxsy * cz >> 12) - (sz * cx >> 12)), (short)((cxsy * cz >> 12) + (sx * sz >> 12)),
-            (short)(sz * cy >> 12), (short)((sxsy * sz >> 12) + (cx * cz >> 12)), (short)((cxsy * sz >> 12) - (sx * cz >> 12)),
-            (short)-sy, (short)(sx * cy >> 12), (short)(cx * cy >> 12), 0, 0, 0);
+        var m = new Xeno.Battling.BattlingMatrix();
+        Xeno.Battling.BattlingMath.RotMatrixZyx(ax, ay, az, ref m);
+        return new(m.M00, m.M01, m.M02, m.M10, m.M11, m.M12, m.M20, m.M21, m.M22, 0, 0, 0);
     }
 
     /// <summary>ApplyRotMatrixLV 8004998c on the rotation of <paramref name="m"/> (<see cref="Xeno.Battling.BattlingMath.Apply"/>).</summary>

@@ -48,11 +48,7 @@ public static partial class BattleEventOpcodes
     public static IEnumerable<BattleEventOpcode> All { get { foreach (var info in Table) if (info is not null) yield return info; } }
     public static BattleEventOpcode? Find(int code) => (uint)code < Count ? Table[code] : null;
 
-    public static string Bytes(ReadOnlySpan<byte> code, int pc, int count)
-    {
-        if (pc < 0 || pc >= code.Length || count <= 0) return "";
-        return Convert.ToHexStringLower(code.Slice(pc, Math.Min(count, code.Length - pc)));
-    }
+    public static string Bytes(ReadOnlySpan<byte> code, int pc, int count) => XenoBinary.HexBytes(code, pc, count);
 }
 
 /// <summary>

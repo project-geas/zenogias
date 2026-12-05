@@ -144,19 +144,8 @@ public sealed partial class RouteBattlePlayer
         var state = encounter.State;
         int single = _threat.BiggestHit(state), threshold = HealThreshold(state);
         // The HP items the Item list shows (stocked consumables in bag order): index and shown recovery.
-        int[] itemIndex = new int[48]; long[] itemHeal = new long[48]; int items = 0;
-        if (state.Controls.ItemsEnabled && (actor.CommandTable & 0x10) == 0)
-        {
-            var bag = Bag(encounter);
-            for (int slot = 0, index = 0; slot < bag.Length && index < 48; slot++)
-            {
-                int id = bag[slot].Item; if (id <= 0 || bag[slot].Quantity <= 0 || id > 48) continue;
-                var definition = encounter.ItemDefinition(id);
-                if (definition.Supported && (definition.Flags & 0xc000) == 0x8000 && definition.Descriptor is 0 or 0x2000)
-                { itemIndex[items] = index; itemHeal[items] = definition.Factor * 50L; items++; }
-                index++;
-            }
-        }
+        int[] itemIndex = new int[48]; long[] itemHeal = new long[48];
+        int items = CollectHealingItems(encounter, actor, itemIndex, itemHeal);
         var techniques = encounter.Techniques.ToArray(); bool etherOk = (actor.CommandTable & 0x20) == 0;
         // The best recovery the actor can give one patient: an Ether seen to restore N (unseen: assumed to clear the need), an item.
         long BestFor(int patient, long need, out int ether, out int item, out long amount)
@@ -333,5 +322,21 @@ public sealed partial class RouteBattlePlayer
         var shown = new System.Collections.Generic.List<string>();
         for (int ability = 0; ability < techniques.Length && ability < 16; ability++) if (_footEther.CastBest(actor.Slot, ability) >= 0 || !_footEther.Allowed(actor.Slot, ability)) shown.Add($"{ability}:{(_footEther.Allowed(actor.Slot, ability) ? _footEther.CastBest(actor.Slot, ability) : -2)}");
         _log($"turn {who}: offensive ether #{pick} ({why}; seen {seenTotal} physical {physical}) reserve={reserve} standing={standing} casts=[{string.Join(" ", shown)}] (boss)"); return true;
+    }
+
+    private static int CollectHealingItems(BattleEncounter encounter, BattleParticipant actor, Span<int> itemIndex, Span<long> itemHeal)
+    {
+        int items = 0;
+        if (!encounter.State.Controls.ItemsEnabled || (actor.CommandTable & 0x10) != 0) return 0;
+        var bag = Bag(encounter);
+        for (int slot = 0, index = 0; slot < bag.Length && index < 48; slot++)
+        {
+            int id = bag[slot].Item; if (id <= 0 || bag[slot].Quantity <= 0 || id > 48) continue;
+            var definition = encounter.ItemDefinition(id);
+            if (definition.Supported && (definition.Flags & 0xc000) == 0x8000 && definition.Descriptor is 0 or 0x2000)
+            { itemIndex[items] = index; itemHeal[items] = definition.Factor * 50L; items++; }
+            index++;
+        }
+        return items;
     }
 }

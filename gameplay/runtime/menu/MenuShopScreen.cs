@@ -33,10 +33,9 @@ public static class MenuShopScreen
     /// <see cref="MenuArcs.Undimmed"/>) until the cursor moves and the arc is built again.</param>
     public static void Main(MenuProgram program, XenoFont font, int cursor, MenuOrderTable table, bool undimmed = false)
     {
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
-        Add(TextItem(program, font, cursor, ItemTexts, ItemOffsets, ItemRowBase, program.Word(CursorX + (uint)cursor * 4), program.Word(CursorY + (uint)cursor * 4)));
-        MenuMainScreen.Cursor(program, cursor, Add, CursorX, CursorY);
-        MenuMainScreen.Arc(program, cursor, undimmed ? packet => Add(MenuArcs.Undimmed(packet)) : Add, 3, ArcTable);
+        table.AddElement(TextItem(program, font, cursor, ItemTexts, ItemOffsets, ItemRowBase, program.Word(CursorX + (uint)cursor * 4), program.Word(CursorY + (uint)cursor * 4)));
+        MenuMainScreen.Cursor(program, cursor, table.AddElement, CursorX, CursorY);
+        MenuMainScreen.Arc(program, cursor, undimmed ? packet => table.AddElement(MenuArcs.Undimmed(packet)) : table.AddElement, 3, ArcTable);
         MenuMainScreen.Backdrop(table);
     }
 
@@ -50,9 +49,8 @@ public static class MenuShopScreen
     public static bool Opening(MenuProgram program, XenoFont font, int cursor, int frame, MenuOrderTable table)
     {
         if (frame > UnfoldSteps * 2) { Main(program, font, cursor, table); return true; }
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        MenuMainScreen.ArcUnfold(program, Math.Min(frame / 2 + 1, UnfoldSteps), UnfoldSteps, Add, 3, ArcTable);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        MenuMainScreen.ArcUnfold(program, Math.Min(frame / 2 + 1, UnfoldSteps), UnfoldSteps, table.AddElement, 3, ArcTable);
         MenuMainScreen.Backdrop(table); return false;
     }
 
@@ -70,12 +68,11 @@ public static class MenuShopScreen
     /// frame after the press shows the categories without it).</param>
     public static void SellCategories(MenuProgram program, XenoFont font, int cursor, MenuOrderTable table, bool item = true)
     {
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
         int place = cursor + CategoryPlaces;
-        if (item) Add(TextItem(program, font, cursor, CategoryTexts, CategoryOffsets, ItemRowBase, program.Word(CursorX + (uint)place * 4), program.Word(CursorY + (uint)place * 4)));
-        MenuMainScreen.Cursor(program, place, Add, CursorX, CursorY);
-        MenuMainScreen.Arc(program, Sell, packet => Add(MenuArcs.Faded(packet, 0x20)), 3, ArcTable);
-        MenuArcs.Options(program, 0, Sell, cursor, Categories, Add, OptionTable);
+        if (item) table.AddElement(TextItem(program, font, cursor, CategoryTexts, CategoryOffsets, ItemRowBase, program.Word(CursorX + (uint)place * 4), program.Word(CursorY + (uint)place * 4)));
+        MenuMainScreen.Cursor(program, place, table.AddElement, CursorX, CursorY);
+        MenuMainScreen.Arc(program, Sell, packet => table.AddElement(MenuArcs.Faded(packet, 0x20)), 3, ArcTable);
+        MenuArcs.Options(program, 0, Sell, cursor, Categories, table.AddElement, OptionTable);
         MenuMainScreen.Backdrop(table);
     }
 
@@ -86,28 +83,17 @@ public static class MenuShopScreen
     public static bool CategoriesOpening(MenuProgram program, XenoFont font, int cursor, int frame, MenuOrderTable table)
     {
         if (frame > MenuArcs.OptionFrames(Categories)) { SellCategories(program, font, cursor, table); return true; }
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        MenuMainScreen.Arc(program, Sell, packet => Add(MenuArcs.Faded(packet, 0x20)), 3, ArcTable);
-        MenuArcs.OptionsUnfold(program, OptionTable + (uint)(Sell * 32), frame, Add);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        MenuMainScreen.Arc(program, Sell, packet => table.AddElement(MenuArcs.Faded(packet, 0x20)), 3, ArcTable);
+        MenuArcs.OptionsUnfold(program, OptionTable + (uint)(Sell * 32), frame, table.AddElement);
         MenuMainScreen.Backdrop(table); return false;
     }
 
     /// <summary>Sell's text items' menu texts (801d1fd0 bytes), rendered by 801cbc88 -> 801c5cbc as the first screen's.</summary>
-    public static int[] CategoryTextIds(MenuProgram program)
-    {
-        var ids = new int[Categories];
-        for (int i = 0; i < Categories; i++) ids[i] = program.Byte(CategoryTexts + (uint)i);
-        return ids;
-    }
+    public static int[] CategoryTextIds(MenuProgram program) => program.ByteArray(CategoryTexts, Categories);
 
     /// <summary>The text items' menu texts (801d1fcc bytes), as 801c5cbc renders them two to a strip (<see cref="MenuVram.MenuTexts"/>).</summary>
-    public static int[] ItemTextIds(MenuProgram program)
-    {
-        var ids = new int[Items];
-        for (int i = 0; i < Items; i++) ids[i] = program.Byte(ItemTexts + (uint)i);
-        return ids;
-    }
+    public static int[] ItemTextIds(MenuProgram program) => program.ByteArray(ItemTexts, Items);
 
     /// <summary>
     /// One text item's packet: 801c5a7c builds a raw-off POLY_FT4 (colour 80h, page GetTPage(0,0,140h,0)) over the item's

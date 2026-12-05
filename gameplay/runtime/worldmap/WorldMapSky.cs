@@ -37,15 +37,12 @@ public static class WorldMapSky
 
     private static void Expect(WorldMapProgram program)
     {
-        foreach (var (address, code) in new (long, uint)[]
-        {
+        program.Expect("sky draw",
             (0x80071b50, 0x0c01cec1), (0x80071b58, 0x0c01cdfb), (0x80073854, 0x0c012a4b), (0x80073888, 0x0c0124c7), (0x80073908, 0x0c0129cf),
             (0x80073984, 0x1440ffc8), (0x80073c30, 0x0c012a4b), (0x80073cec, 0x0c0129cf), (0x80073b54, 0x00073882), (0x80073b58, 0x30e7007f),
             (0x80073b78, 0x34e90080), (0x80073bbc, 0x34e73f00), (0x800736e0, 0x34847a70), (0x800736e8, 0x34a5f5e0), (0x800736f0, 0x34633745),
             (0x8007373c, 0x24050038), (0x800739c0, 0x24050001), (0x800739f8, 0x24040110), (0x800739fc, 0x240501fe), (0x80073a1c, 0x24130030),
-            (0x80073a34, 0x2402002c), (0x80073a9c, 0x24020080),
-        })
-            if (program.Code(address) != code) throw new System.IO.InvalidDataException($"Unverified sky draw: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+            (0x80073a34, 0x2402002c), (0x80073a9c, 0x24020080));
     }
 
     /// <summary>800737ec's and 80073b04's matrix: the view 8009c808 composed with RotMatrixYXZ(0, yaw, 0) (translation zero).</summary>

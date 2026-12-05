@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.IO;
+using System.Linq;
+using System.Text.Json;
 using Xeno.Disc;
 
 namespace Xeno.Tests.Domain;
@@ -32,5 +34,19 @@ internal static class MenuCatalogSource
         var tables = new MenuTables(disc);
         File.WriteAllText(path, $"{{\"main_menu\":{tables.MainMenu().GetRawText()},\"gear_merchant_2\":{tables.GearMerchant(2).GetRawText()}}}");
         Console.WriteLine($"XENO_MENU_CATALOG_DUMPED {path}");
+    }
+}
+
+internal static class ContractHelpers
+{
+    public static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
+    public static void Check(Wol.Engine.Combat.CommandResult result) { if (!result.Succeeded) throw new Exception(result.Error); }
+    public static int[] Ints(JsonElement array) => array.EnumerateArray().Select(static value => value.GetInt32()).ToArray();
+    public static int[] Ints(JsonElement row, string key) => Ints(row.GetProperty(key));
+    public static Xeno.ItemStack[] Bank(JsonElement source)
+    {
+        var bank = new Xeno.ItemStack[source[0].GetArrayLength()];
+        for (int slot = 0; slot < bank.Length; slot++) bank[slot] = new() { Item = source[0][slot].GetInt32(), Quantity = source[1][slot].GetInt32() };
+        return bank;
     }
 }

@@ -130,7 +130,7 @@ public static class MenuWindows
     public static int OpeningCalls(MenuWindow window) => Math.Max((window.Width + 0x1f) / 0x20, (window.Height + 0x1f) / 0x20);
 
     /// <summary>(n - 16) / 2, rounded toward zero (801d3ff8: srl 31, addu, sra 1).</summary>
-    private static int Half(int size) { int span = (short)(size - 16); return (span + (int)((uint)span >> 31)) >> 1; }
+    private static int Half(int size) => PsxMath.Half((short)(size - 16));
 
     /// <summary>80026338: a glyph's first quad as the edge packets use it: depth, CLUT origin, and the page origin with the
     /// texel origin folded in ((tx &amp; ffc0h) + u / (depth ? 4 : 16), (ty &amp; ff00h) + v).</summary>
@@ -156,7 +156,7 @@ public static class MenuWindows
     {
         var words = (uint[])glyph.Words.Clone();
         var corners = Corners(x, y, width, height);
-        for (int i = 0; i < 4; i++) words[1 + 2 * i] = (uint)(ushort)corners[i].X | (uint)(ushort)corners[i].Y << 16;
+        for (int i = 0; i < 4; i++) words[1 + 2 * i] = PsxMath.PackPoint(corners[i].X, corners[i].Y);
         if (styled) words[0] = (uint)(0x2e << 24) | Shade;
         return new MenuPacket(words);
     }

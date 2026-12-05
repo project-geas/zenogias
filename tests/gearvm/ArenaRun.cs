@@ -10,13 +10,9 @@ namespace Xeno.Tests.GearVm;
 /// slot start (1b) is printed with its frame, for the per-frame comparison with retail (retail/retail_arena_frames.py).</summary>
 internal static class ArenaRun
 {
-    private sealed class Host : IGearHost
+    private sealed class Host : DryRun.Host, IGearHost
     {
         public int Frame;
-        public (int Triangle, int Height) Ground(int x, int y, int z, int hint) => (-1, y);
-        public int Random() => 0x1234;
-        public int LandingGround(GearController controller, int x, int z) => 0;
-        public int FollowGround(GearController controller, int x, int y, int z) => y;
         public bool HasScreenSlots => true;
         public void MoveImage(int x, int y, int width, int height, int toX, int toY) => Console.WriteLine($"ARENA_MOVE frame={Frame} rect=({x},{y},{width},{height}) to=({toX},{toY})");
     }

@@ -15,24 +15,10 @@ internal static class RetailCases
 {
     private static readonly int[] Pointers = [0x20, 0x24, 0x44, 0x48, 0x4c, 0x50, 0x54, 0x58, 0x60, 0x64, 0x68, 0x6c, 0x70, 0x74, 0x7c, 0x88];
 
-    internal sealed class Host(int random) : IBattleEffectHost
+    internal sealed class Host(int random) : BattleEffectHostBase(() => random)
     {
-        public int Random() => random;
-        public int ActionResult(BattleEffectTask task) => throw new InvalidOperationException("no action in a retail case");
-        public bool ComboActive => false;
-        public void Drew(BattleEffectTask task) { }
-        public void Spawned(BattleEffectTask child) { }
-        public void HitCue(BattleEffectTask task) { }
-        public int Character(int slot) => 0;
-        public (int X, int Z) Home(int slot) => (0, 0);
-        public void FrameCamera(int mask) { }
-        public void StopSound(BattleEffectTask task, object soundSet, int sound) { }
-        public void GearAnimation(int slot, int sourceMask, int animation) => throw new InvalidOperationException("no Gear in a retail case");
-        public void Fade(int mode, int red, int green, int blue, int duration) { }
-        public void Shake(int x, int y, int z, int duration) { }
-        public void Sound(BattleEffectTask task, object soundSet, int sound, uint routine) { }
-        public void Released(BattleEffectTask task) { }
-        public BattleEffectTask? SlotSprite(int slot) => null;
+        public override int ActionResult(BattleEffectTask task) => throw new InvalidOperationException("no action in a retail case");
+        public override void GearAnimation(int slot, int sourceMask, int animation) => throw new InvalidOperationException("no Gear in a retail case");
     }
 
     public static int Run(string path, string disc = "/home/virant/dev/wol/xeno/disc1.bin")

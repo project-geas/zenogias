@@ -18,13 +18,19 @@ namespace Xeno.Tests.Domain;
 /// </summary>
 public static class BattlingDrawContracts
 {
+    private static (BattlingProgram Program, BattlingContent Content, FieldTextSource Text) LoadBattling(XenoDiscSet discs)
+    {
+        var disc = discs.Disc(1);
+        var program = new BattlingProgram(disc);
+        var text = new FieldTextSource(XenoFont.Load(disc), XenoDisc.Unpack(disc.DirectoryFile(1, 5)), static slot => [], static code => 0, FieldTextSource.ButtonMap(disc.Executable()));
+        return (program, new BattlingContent(program), text);
+    }
+
     public static void Run(string file, string discRoot)
     {
         using var document=JsonDocument.Parse(System.IO.File.ReadAllText(file));
         using var discs=XenoDiscSet.Open(discRoot);
-        var disc=discs.Disc(1);
-        var program=new BattlingProgram(disc); var content=new BattlingContent(program);
-        var text=new FieldTextSource(XenoFont.Load(disc),XenoDisc.Unpack(disc.DirectoryFile(1,5)),static slot => [],static code => 0,FieldTextSource.ButtonMap(disc.Executable()));
+        var (program, content, text) = LoadBattling(discs);
         int frames=0, packets=0, words=0, uploads=0, soundCalls=0;
         foreach (var scenario in document.RootElement.GetProperty("scenarios").EnumerateArray())
         {
@@ -81,9 +87,7 @@ public static class BattlingDrawContracts
     {
         var parts=gears.Split(':').Select(byte.Parse).ToArray();
         using var discs=XenoDiscSet.Open(discRoot);
-        var disc=discs.Disc(1);
-        var program=new BattlingProgram(disc); var content=new BattlingContent(program);
-        var text=new FieldTextSource(XenoFont.Load(disc),XenoDisc.Unpack(disc.DirectoryFile(1,5)),static slot => [],static code => 0,FieldTextSource.ButtonMap(disc.Executable()));
+        var (program, content, text) = LoadBattling(discs);
         var session=new BattlingSession(program,content,program.Terrain(),new BattlingPictures(program).Vram,static (rule,gear) => 0,text,new RecordingSound());
         session.Start(new BattlingRequest(BattlingLaunch.Bout,BattlingRule.Bout,parts[0],parts[1],1,2),0x1234);
         session.Match.FirstComputer=1;

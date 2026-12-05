@@ -38,7 +38,7 @@ internal static class WorldMapTerrainContracts
             }
         }
         var draws = new Dictionary<int, (WorldMapPackage Map, WorldMapTerrainDraw Draw)>();
-        int cases = 0, triangles = 0, hidden = 0, waves = 0; var cluts = new SortedSet<int>();
+        int cases = 0, triangles = 0, hidden = 0; var cluts = new SortedSet<int>();
         foreach (var expected in document.RootElement.GetProperty("cases").EnumerateArray())
         {
             int record = expected.GetProperty("record").GetInt32();

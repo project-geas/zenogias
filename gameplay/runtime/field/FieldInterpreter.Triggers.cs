@@ -61,16 +61,12 @@ public sealed partial class FieldInterpreter
         if ((uint)controlled >= (uint)Entities.Length) throw Error($"trigger test without a controlled actor ({controlled})");
         var position = Host.ActorPosition(controlled);
         int x = (short)(position.X >> 16), y = (short)(position.Y >> 16), z = (short)(position.Z >> 16);
-        short Word(int offset) => System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(block.AsSpan(at + offset));
+        short Word(int offset) => XenoBinary.S16(block, at + offset);
         if (height)
         {
             int top = Word(2);
             if (!(top < y) || !(y - Host.Actor(controlled).Height < top)) return false;   // 80095948 / 80095960
         }
-        int Corner(int corner) => unchecked((Word(corner * 6 + 4) << 16) + Word(corner * 6));
-        int point = unchecked((z << 16) + x);
-        for (int edge = 0; edge < 4; edge++)
-            if (BattlingMath.NormalClip(Corner(edge), Corner((edge + 1) & 3), point) < 0) return false;
-        return true;
+        return PointInQuad(unchecked((z << 16) + x), corner => unchecked((Word(corner * 6 + 4) << 16) + Word(corner * 6)));
     }
 }

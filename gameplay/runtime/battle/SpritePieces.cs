@@ -38,12 +38,11 @@ public static class SpritePieces
         int pivotY = (sbyte)task.Object[0x3d] << shift, pivotX = (sbyte)task.Object[0x3c] << shift;
         if ((task.SpeedWord & 4) != 0) pivotX = -pivotX;
         int scale = task.S16(0x2c);
-        static int Scaled(int value, int scale) { int product = unchecked(value * scale); if (product < 0) product += 0xfff; return product >> 12; }
         var applied = PsxGte.RotTrans(view with { TX = 0, TY = 0, TZ = 0 }, task.S16(2), task.S16(6), task.S16(0xa));
         return rotation with
         {
-            TX = unchecked(view.TX + applied.X + Scaled(pivotX, scale)),
-            TY = unchecked(view.TY + applied.Y + Scaled(pivotY, scale)),
+            TX = unchecked(view.TX + applied.X + PsxMath.Scale12(pivotX, scale)),
+            TY = unchecked(view.TY + applied.Y + PsxMath.Scale12(pivotY, scale)),
             TZ = unchecked(view.TZ + applied.Z),
         };
     }
@@ -67,7 +66,6 @@ public static class SpritePieces
         if ((task.SpeedWord & 4) != 0) pivotX = -pivotX;
         bool mirror = (mode & 8) != 0, flip = (mode & 0x10) != 0;
         int scale = task.S16(0x2c);
-        static int Scaled(int value, int scale) { int product = unchecked(value * scale); if (product < 0) product += 0xfff; return product >> 12; }
         int current = -1; bool shown = false; var matrix = sprite;
         for (int index = 0; index < count; index++)
         {
@@ -84,7 +82,7 @@ public static class SpritePieces
                     {
                         int dy = (sbyte)entry[1] << shift, dx = (sbyte)entry[0] << shift;
                         if (mirror) dx = -dx;
-                        dy = Scaled(dy, scale); dx = Scaled(dx, scale);
+                        dy = PsxMath.Scale12(dy, scale); dx = PsxMath.Scale12(dx, scale);
                         short z = BinaryPrimitives.ReadInt16LittleEndian(entry[6..]);
                         var turn = PsxGte.RotMatrix(BinaryPrimitives.ReadInt16LittleEndian(entry[2..]), BinaryPrimitives.ReadInt16LittleEndian(entry[4..]), mirror ? (short)-z : z);
                         matrix = PsxGte.MulMatrix(sprite, turn) with { TX = unchecked(sprite.TX + dx), TY = unchecked(sprite.TY + dy), TZ = sprite.TZ };

@@ -48,6 +48,13 @@ public sealed class MenuProgram
     public int Half(uint address) => BinaryPrimitives.ReadInt16LittleEndian(At(address, 2));
     public int UHalf(uint address) => BinaryPrimitives.ReadUInt16LittleEndian(At(address, 2));
     public int Byte(uint address) => At(address, 1)[0];
+    public int[] ByteArray(uint address, int count)
+    {
+        var bytes = At(address, count);
+        var ids = new int[count];
+        for (int i = 0; i < count; i++) ids[i] = bytes[i];
+        return ids;
+    }
     public ReadOnlySpan<byte> Bytes(uint address, int size) => At(address, size);
 
     /// <summary>801d7950 in the main menu overlay (2597): retail masks the kg-to-lbs product (3084ffff); metric patches NOP it (0).</summary>

@@ -36,7 +36,7 @@ internal static class RecordFrameCases
         return failed == 0 ? 0 : 1;
     }
 
-    private static int[] Ints(JsonElement array) => array.EnumerateArray().Select(e => e.GetInt32()).ToArray();
+    private static int[] Ints(JsonElement array) => EncounterCases.Ints(array);
 
     private static string? Compare(JsonElement item)
     {

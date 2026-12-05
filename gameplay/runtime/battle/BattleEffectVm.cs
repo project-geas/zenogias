@@ -52,6 +52,28 @@ public interface IBattleEffectHost
     void MoveImage(int x, int y, int width, int height, int toX, int toY) => throw new BattleEffectException($"MoveImage ({x},{y},{width},{height}) -> ({toX},{toY}): this host has no VRAM.");
 }
 
+/// <summary>Default no-op <see cref="IBattleEffectHost"/> for non-battle sprite hosts (field and world map).</summary>
+public class BattleEffectHostBase(Func<int> random) : IBattleEffectHost
+{
+    public int Random() => random();
+    public virtual int ActionResult(BattleEffectTask task) => 0;
+    public virtual bool ComboActive => false;
+    public virtual void Drew(BattleEffectTask task) { }
+    public virtual void Sound(BattleEffectTask task, object soundSet, int sound, uint routine) { }
+    public virtual void StopSound(BattleEffectTask task, object soundSet, int sound) { }
+    public virtual void Fade(int mode, int red, int green, int blue, int duration) { }
+    public virtual void Shake(int x, int y, int z, int duration) { }
+    public virtual void GearAnimation(int slot, int sourceMask, int animation) { }
+    public virtual void FrameCamera(int mask) { }
+    public virtual (int X, int Z) Home(int slot) => (0, 0);
+    public virtual int Character(int slot) => 0;
+    public virtual void HitCue(BattleEffectTask task) { }
+    public virtual BattleEffectTask? SlotSprite(int slot) => null;
+    public virtual void Spawned(BattleEffectTask child) { }
+    public virtual void Released(BattleEffectTask task) { }
+    public virtual void MoveImage(int x, int y, int width, int height, int toX, int toY) => throw new BattleEffectException($"MoveImage ({x},{y},{width},{height}) -> ({toX},{toY}): this host has no VRAM.");
+}
+
 /// <summary>An effect instruction the interpreter has no handler for, or a state the handler cannot model.</summary>
 public sealed class BattleEffectException(string message) : Exception(message);
 
@@ -665,9 +687,7 @@ public sealed partial class BattleEffectVm
     public int FrameBuilds { get; private set; }
     public int FrameVramWrites { get; private set; }
 
-    /// <summary>The battle frame's build step: the writes the last build queued reach VRAM (80025044), then 8001d468 builds
-    /// every queued sprite (+40 bit 17) in the order it was queued.</summary>
-    private void BuildFrames()
+    private void FlushQueuedVram()
     {
         foreach (var write in _queuedVram)
         {
@@ -676,6 +696,13 @@ public sealed partial class BattleEffectVm
             else ClearVram?.Invoke(write.X, write.Y, write.Width, write.Height);
         }
         _queuedVram.Clear();
+    }
+
+    /// <summary>The battle frame's build step: the writes the last build queued reach VRAM (80025044), then 8001d468 builds
+    /// every queued sprite (+40 bit 17) in the order it was queued.</summary>
+    private void BuildFrames()
+    {
+        FlushQueuedVram();
         foreach (var task in Tasks.Where(t => (t.U32(0x40) & 0x20000u) != 0).OrderBy(t => t.BuildOrder).ToArray()) Compose(task);
     }
 
@@ -685,13 +712,7 @@ public sealed partial class BattleEffectVm
     {
         if ((task.U32(0x40) & 0x20000u) == 0) return;
         Compose(task);
-        foreach (var write in _queuedVram)
-        {
-            FrameVramWrites++;
-            if (write.Words is { } words) UploadVram?.Invoke(write.X, write.Y, write.Width, write.Height, words);
-            else ClearVram?.Invoke(write.X, write.Y, write.Width, write.Height);
-        }
-        _queuedVram.Clear();
+        FlushQueuedVram();
     }
 
     /// <summary>8001d468 for a queued sprite (+40 bit 17): frame 0 clears the part count (+40 bits 2..7); otherwise 8001dae8

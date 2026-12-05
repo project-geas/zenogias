@@ -32,5 +32,5 @@ internal static class FieldPartySpriteBankContracts
         buffers.Prepare(1,new[]{0,255,255},Read,Replaced);buffers.TryGet(0,out loaded);Check(!ReferenceEquals(original,loaded.Bank)&&reads==11,"New module lifetime reused retired buffers");
         Console.WriteLine("FIELD_PARTY_SPRITE_BANKS_PASS same_mode_retained=1 menu_restored=1 changed_mode_reloaded=1 restart_restored=1 retained_restored=1 retired=1 shifted_bytes=1");
     }
-    private static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+    private static void Check(bool ok, string message) => ContractHelpers.Require(ok, message);
 }

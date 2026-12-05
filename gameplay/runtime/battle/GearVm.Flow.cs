@@ -109,11 +109,18 @@ public sealed partial class GearVm
         Set(0x64, static (c, f) => c.Set16(0x3e, f.U16()));
     }
 
+    private static void GoalDelta(GearController c, out int dx, out int dy, out int dz)
+    {
+        var s = c.Skeleton;
+        dx = c.S16(0x88) - s.S32(0, GearSkeleton.Translation);
+        dy = c.S16(0x8a) - s.S32(0, GearSkeleton.Translation + 4);
+        dz = c.S16(0x8c) - s.S32(0, GearSkeleton.Translation + 8);
+    }
+
     /// <summary>800aeef8: SquareRoot0 (80048c4c) of the squared distance from the root (+5c..+64) to the goal (+88..+8c).</summary>
     public static int Distance(GearController c)
     {
-        var s = c.Skeleton;
-        int dx = c.S16(0x88) - s.S32(0, GearSkeleton.Translation), dy = c.S16(0x8a) - s.S32(0, GearSkeleton.Translation + 4), dz = c.S16(0x8c) - s.S32(0, GearSkeleton.Translation + 8);
+        GoalDelta(c, out int dx, out int dy, out int dz);
         return Root(unchecked(dx * dx + dy * dy + dz * dz));
     }
 

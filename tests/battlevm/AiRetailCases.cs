@@ -89,15 +89,7 @@ internal static class AiRetailCases
     }
 
     /// <summary>A synthetic AI file: every type's table at 0x10, programs 0/2/3 at 0x20 (the case's code).</summary>
-    private static EnemyAiScript Script(byte[] code)
-    {
-        var file = new byte[0x20 + code.Length + 8];
-        for (int type = 0; type < 8; type++) BitConverter.TryWriteBytes(file.AsSpan(type * 2), (ushort)0x10);
-        ushort[] programs = [0x10, 0xffff, 0x10, 0x10];
-        for (int index = 0; index < 4; index++) BitConverter.TryWriteBytes(file.AsSpan(0x10 + index * 2), programs[index]);
-        code.CopyTo(file, 0x20);
-        return new EnemyAiScript(file);
-    }
+    private static EnemyAiScript Script(byte[] code) => UnitTests.Script(code);
 
     private static string? Compare(JsonElement item)
     {

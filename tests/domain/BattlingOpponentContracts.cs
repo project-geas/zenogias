@@ -108,12 +108,7 @@ public static class BattlingOpponentContracts
         return gear;
     }
 
-    static void Schema(JsonElement names, IReadOnlyList<string> expected, string what)
-    {
-        if (names.GetArrayLength()!=expected.Count) throw new Exception($"The exported {what} schema has {names.GetArrayLength()} fields, the contract {expected.Count}.");
-        for (int index=0;index<expected.Count;index++)
-            if (names[index].GetString()!=expected[index]) throw new Exception($"The exported {what} field {index} is {names[index].GetString()}, the contract expects {expected[index]}.");
-    }
+    static void Schema(JsonElement names, IReadOnlyList<string> expected, string what) => BattlingFighterContracts.Schema(names, expected, what);
 
     static void Check(string what, long actual, long expected, Func<string> describe)
     {

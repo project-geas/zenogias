@@ -51,12 +51,7 @@ public sealed class PortableBattlingStage : IDisposable
         _mount = host.CreateStageMount("BattlingArena", inSubViewport: false, replaceExisting: false);
         _mount.Field.SetAffineTextures(320, 224);
         _mount.Field.LoadField(new PortableFieldDocument(), new Dictionary<string, RasterImage>());
-        _mount.Field.PresentationHz = 60f;
-        _mount.Field.SetColourDepth(5);
-        _mount.Field.PrepareEnvironment();
-        _mount.Field.MirrorView = XenoHandedness.MirrorView;
-        _mount.Field.SetAmbientLight(new Rgba32(255, 255, 255, 255), linearColor: false);
-        _mount.Field.CameraScriptMode = true;
+        PortableFieldStage.ConfigurePs1Stage(_mount.Field, 60f, cameraScriptMode: true);
 
         _overlayPresenter = new PortableMenuFramePresenter(_mount.EffectsOverlay, "battling_hud", order: 25)
         {
@@ -67,6 +62,11 @@ public sealed class PortableBattlingStage : IDisposable
         Session.Start(request, seed);
         _mount.Field.AddActor("fighter_0", -1, Vector3.Zero);
         _mount.Field.AddActor("fighter_1", -1, Vector3.Zero);
+        PresentFrame();
+    }
+
+    private void PresentFrame()
+    {
         SyncFighters();
         SyncCamera();
         _overlayPresenter.Present(Session.Overlay.Drawn());
@@ -89,11 +89,7 @@ public sealed class PortableBattlingStage : IDisposable
     {
         if (Finished) return;
         Session.Step(pad1, pad2);
-        SyncFighters();
-        SyncCamera();
-        _overlayPresenter.Present(Session.Overlay.Drawn());
-        _mount.Field.AdvancePresentation();
-        _mount.Field.CommitPresentationFrame();
+        PresentFrame();
         if (Session.Finished)
             _onFinished(true);
     }

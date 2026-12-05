@@ -97,7 +97,11 @@ public sealed class PsxVram
             for (int column = 0; column < width; column++) buffer[row * width + column] = Words[((sy + row) & 511) * Width + ((sx + column) & 1023)];
         for (int row = 0; row < height; row++)
             for (int column = 0; column < width; column++) Words[((dy + row) & 511) * Width + ((dx + column) & 1023)] = buffer[row * width + column];
-        int x = dx & 1023, y = dy & 511;
+        ChangedWrapped(dx & 1023, dy & 511, width, height);
+    }
+
+    private void ChangedWrapped(int x, int y, int width, int height)
+    {
         Changed(x, y, Math.Min(width, Width - x), Math.Min(height, Height - y));
         if (x + width > Width) Changed(0, y, x + width - Width, Math.Min(height, Height - y));
         if (y + height > Height) Changed(x, 0, Math.Min(width, Width - x), y + height - Height);
@@ -121,10 +125,7 @@ public sealed class PsxVram
             x &= 0x3f0; y &= 0x1ff; width = ((width & 0x3ff) + 15) & ~15; height &= 0x1ff;
             for (int row = 0; row < height; row++)
                 for (int column = 0; column < width; column++) Words[((y + row) & 511) * Width + ((x + column) & 1023)] = word;
-            Changed(x, y, Math.Min(width, Width - x), Math.Min(height, Height - y));
-            if (x + width > Width) Changed(0, y, x + width - Width, Math.Min(height, Height - y));
-            if (y + height > Height) Changed(x, 0, Math.Min(width, Width - x), y + height - Height);
-            if (x + width > Width && y + height > Height) Changed(0, 0, x + width - Width, y + height - Height);
+            ChangedWrapped(x, y, width, height);
             return;
         }
         int left = (x << 21) >> 21, top = (y << 21) >> 21;

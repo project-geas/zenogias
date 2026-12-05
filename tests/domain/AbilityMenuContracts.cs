@@ -10,7 +10,7 @@ namespace Xeno.Tests.Domain;
 /// <summary>The native Abilities and deathblow lists against the original routines (tests/validate_menu_abilities.py).</summary>
 internal static class AbilityMenuContracts
 {
-    private static void Require(bool condition,string message) { if(!condition)throw new Exception(message); }
+    private static void Require(bool condition,string message) => ContractHelpers.Require(condition,message);
     private static CharacterState Member(JsonElement state,int id)
     {
         var member=new CharacterState(id) {Available=true,Hp=state.GetProperty("Hp").GetInt32(),MaxHp=state.GetProperty("MaxHp").GetInt32(),Ep=state.GetProperty("Ep").GetInt32(),MaxEp=state.GetProperty("MaxEp").GetInt32(),

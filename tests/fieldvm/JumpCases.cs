@@ -26,7 +26,7 @@ internal static class JumpCases
     private sealed class Host(Func<FieldInterpreter> vm) : UnboundFieldHost(0, 0xff, 0xff)
     {
         public BattleEffectTask Task = null!;
-        public BattleEffectVm Sprites = null!;
+        public new BattleEffectVm Sprites = null!;
         public override void ActorChanged(int actor, ActorChange change)
         {
             if (change != ActorChange.Animation) return;
@@ -126,7 +126,7 @@ internal static class JumpCases
         return failed;
     }
 
-    private static int[] Ints(JsonElement e) => e.EnumerateArray().Select(v => v.GetInt32()).ToArray();
+    private static int[] Ints(JsonElement e) => EncounterCases.Ints(e);
 
     private static string? Compare(JsonElement item, Dictionary<string, byte[]> raw, Xeno.Battling.BattlingArctangent arctangent, byte[] overlay, Xeno.Disc.SpriteBank bank)
     {

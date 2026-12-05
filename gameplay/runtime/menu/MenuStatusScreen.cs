@@ -25,17 +25,16 @@ public static class MenuStatusScreen
 
     public static void Draw(MenuProgram program, MenuStatusView view, MenuOrderTable table)
     {
-        void Add(MenuPacket packet) => table.Add(Entry, packet);
-        LabelStrips(program, view.LabelWidths, Add);
-        MenuMainScreen.Cursor(program, view.Cursor + 7, Add);
-        Page(program, view, Add);
-        MenuStatBlock.Draw(program, 0x98, 0x26, 0, view.Shown, view.Shown, Add);
-        EquipmentNames(program, view, 0xd0, 0, 5, Add);
-        MenuMainScreen.PlayTime(program, view.PlayTicks, Add);
-        MenuMarkers.Draw(program, 0, view.ListedMembers, Add);
+        LabelStrips(program, view.LabelWidths, table.AddElement);
+        MenuMainScreen.Cursor(program, view.Cursor + 7, table.AddElement);
+        Page(program, view, table.AddElement);
+        MenuStatBlock.Draw(program, 0x98, 0x26, 0, view.Shown, view.Shown, table.AddElement);
+        EquipmentNames(program, view, 0xd0, 0, 5, table.AddElement);
+        MenuMainScreen.PlayTime(program, view.PlayTicks, table.AddElement);
+        MenuMarkers.Draw(program, 0, view.ListedMembers, table.AddElement);
         MenuWindows.Link(program, table, [new MenuWindow(1, 0xcc, 0xc6, 0x50, 0x10)]);
-        MenuArcs.Dimmed(program, view.MainCursor, Add);
-        MenuArcs.Options(program, 0, view.MainCursor, view.Cursor, 3, Add);
+        MenuArcs.Dimmed(program, view.MainCursor, table.AddElement);
+        MenuArcs.Options(program, 0, view.MainCursor, view.Cursor, 3, table.AddElement);
         MenuMainScreen.Backdrop(table);
     }
 
@@ -58,13 +57,12 @@ public static class MenuStatusScreen
     /// <param name="markers">The markers' place (801ea16c index) the option's set-up moved them to.</param>
     public static void OptionOpening(MenuProgram program, MenuStatusView view, bool options, int markers, MenuOrderTable table)
     {
-        void Add(MenuPacket packet) => table.Add(Entry, packet);
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        MenuMainScreen.PlayTime(program, view.PlayTicks, Add);
-        MenuMarkers.Draw(program, markers, view.ListedMembers, Add);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        MenuMainScreen.PlayTime(program, view.PlayTicks, table.AddElement);
+        MenuMarkers.Draw(program, markers, view.ListedMembers, table.AddElement);
         MenuWindows.Link(program, table, [MenuMainScreen.Windows[1]]);
-        MenuArcs.Dimmed(program, view.MainCursor, Add);
-        if (options) MenuArcs.Options(program, 0, view.MainCursor, view.Cursor, 3, Add);
+        MenuArcs.Dimmed(program, view.MainCursor, table.AddElement);
+        if (options) MenuArcs.Options(program, 0, view.MainCursor, view.Cursor, 3, table.AddElement);
         MenuMainScreen.Backdrop(table);
     }
 

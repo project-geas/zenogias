@@ -72,14 +72,20 @@ internal static class TurnKindEncounterContracts
     /// byte of his party slot and closes the turn. His later automatic turns attack from the Gear. Returns the automatic
     /// turn that called the Gear.
     /// </summary>
-    private static int GearCall(JsonElement fixture,Xeno.Disc.XenoDisc disc,JsonElement characters)
+    private static (XenoWorld World, CharacterState Fei, CharacterState Citan, BattleEncounter Encounter, JsonDocument Document) BeginMixedEncounter(JsonElement fixture, Xeno.Disc.XenoDisc disc, JsonElement characters)
     {
         var world=new XenoWorld();
         var fei=CharacterState.ReadDisc(0,characters.GetProperty("0"));fei.Mounted=true;fei.Gear.Id=0;
         var citan=CharacterState.ReadDisc(2,characters.GetProperty("2"));citan.Gear.Id=3;citan.Mounted=false;
         world.Roster.AddInactive(fei);world.Roster.AddInactive(citan);world.Roster.SetActive(new[]{0,2});foreach(var fielded in world.Roster.Active)fielded.Available=true;
         foreach(var member in world.Roster.Active){member.Hp=member.MaxHp=9999;member.Gear.Hp=member.Gear.MaxHp=99999;}
-        var encounter=DiscEncounterFixture.Load(world,disc,fixture.GetProperty("mixed_encounter"),new(new XenogearsCombatRules()),out var document);using var owned=document;var state=encounter.State;
+        var encounter=DiscEncounterFixture.Load(world,disc,fixture.GetProperty("mixed_encounter"),new(new XenogearsCombatRules()),out var document);
+        return (world,fei,citan,encounter,document);
+    }
+
+    private static int GearCall(JsonElement fixture,Xeno.Disc.XenoDisc disc,JsonElement characters)
+    {
+        var (world,fei,citan,encounter,document)=BeginMixedEncounter(fixture,disc,characters);using var owned=document;var state=encounter.State;
         citan.CommandsEnabled|=0x20;
         if(state[1].Mounted || state[1].GearCommandHalfword!=0)throw new Exception("Citan does not start on foot with the Gear command allowed.");
         int turns=0,calledAt=-1,gearAttacks=0;long turn=-1;
@@ -113,12 +119,7 @@ internal static class TurnKindEncounterContracts
     /// (circle); the same call boards Citan and closes his turn.</summary>
     private static void PlayerGearCall(JsonElement fixture,Xeno.Disc.XenoDisc disc,JsonElement characters)
     {
-        var world=new XenoWorld();
-        var fei=CharacterState.ReadDisc(0,characters.GetProperty("0"));fei.Mounted=true;fei.Gear.Id=0;
-        var citan=CharacterState.ReadDisc(2,characters.GetProperty("2"));citan.Gear.Id=3;citan.Mounted=false;
-        world.Roster.AddInactive(fei);world.Roster.AddInactive(citan);world.Roster.SetActive(new[]{0,2});foreach(var fielded in world.Roster.Active)fielded.Available=true;
-        foreach(var member in world.Roster.Active){member.Hp=member.MaxHp=9999;member.Gear.Hp=member.Gear.MaxHp=99999;}
-        var encounter=DiscEncounterFixture.Load(world,disc,fixture.GetProperty("mixed_encounter"),new(new XenogearsCombatRules()),out var document);using var owned=document;var state=encounter.State;
+        var (world,fei,citan,encounter,document)=BeginMixedEncounter(fixture,disc,characters);using var owned=document;var state=encounter.State;
         int presses=0;var seen=new System.Collections.Generic.HashSet<int>();
         for(int tick=0;tick<100000 && !state[1].Mounted;tick++)
         {

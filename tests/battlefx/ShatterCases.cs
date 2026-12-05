@@ -14,24 +14,10 @@ namespace Xeno.Tests.BattleFx;
 /// ticked to its end and the frame count checked against the life.</summary>
 internal static class ShatterCases
 {
-    internal sealed class Host(Queue<int> randoms) : IBattleEffectHost
+    internal sealed class Host(Queue<int> randoms) : BattleEffectHostBase(() => randoms.Count > 0 ? randoms.Dequeue() : throw new InvalidOperationException("the C# shatter drew more kernel randoms than retail"))
     {
-        public int Random() => randoms.Count > 0 ? randoms.Dequeue() : throw new InvalidOperationException("the C# shatter drew more kernel randoms than retail");
-        public int ActionResult(BattleEffectTask task) => throw new InvalidOperationException("no action in a retail case");
-        public bool ComboActive => false;
-        public void Drew(BattleEffectTask task) { }
-        public void Spawned(BattleEffectTask child) { }
-        public void HitCue(BattleEffectTask task) { }
-        public int Character(int slot) => 0;
-        public (int X, int Z) Home(int slot) => (0, 0);
-        public void FrameCamera(int mask) { }
-        public void StopSound(BattleEffectTask task, object soundSet, int sound) { }
-        public void GearAnimation(int slot, int sourceMask, int animation) => throw new InvalidOperationException("no Gear in a retail case");
-        public void Fade(int mode, int red, int green, int blue, int duration) { }
-        public void Shake(int x, int y, int z, int duration) { }
-        public void Sound(BattleEffectTask task, object soundSet, int sound, uint routine) { }
-        public void Released(BattleEffectTask task) { }
-        public BattleEffectTask? SlotSprite(int slot) => null;
+        public override int ActionResult(BattleEffectTask task) => throw new InvalidOperationException("no action in a retail case");
+        public override void GearAnimation(int slot, int sourceMask, int animation) => throw new InvalidOperationException("no Gear in a retail case");
     }
 
     public static int Run(string path, string disc)

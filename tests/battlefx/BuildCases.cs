@@ -13,26 +13,11 @@ namespace Xeno.Tests.BattleFx;
 /// 2..7), and the VRAM writes (place, size, words) in the order the queue applies them must match.</summary>
 internal static class BuildCases
 {
-    private sealed class Host : Xeno.Battle.IBattleEffectHost
+    private sealed class Host() : Xeno.Battle.BattleEffectHostBase(() => 0)
     {
         public readonly List<(int, int, int, int, int, int)> Moves = new();
-        public void MoveImage(int x, int y, int width, int height, int toX, int toY) => Moves.Add((x, y, width, height, toX, toY));
-        public int Random() => 0;
-        public int ActionResult(Xeno.Battle.BattleEffectTask task) => throw new InvalidOperationException("no action in a build case");
-        public bool ComboActive => false;
-        public void Drew(Xeno.Battle.BattleEffectTask task) { }
-        public void Spawned(Xeno.Battle.BattleEffectTask child) { }
-        public void HitCue(Xeno.Battle.BattleEffectTask task) { }
-        public int Character(int slot) => 0;
-        public (int X, int Z) Home(int slot) => (0, 0);
-        public void FrameCamera(int mask) { }
-        public void StopSound(Xeno.Battle.BattleEffectTask task, object soundSet, int sound) { }
-        public void GearAnimation(int slot, int sourceMask, int animation) { }
-        public void Fade(int mode, int red, int green, int blue, int duration) { }
-        public void Shake(int x, int y, int z, int duration) { }
-        public void Sound(Xeno.Battle.BattleEffectTask task, object soundSet, int sound, uint routine) { }
-        public void Released(Xeno.Battle.BattleEffectTask task) { }
-        public Xeno.Battle.BattleEffectTask? SlotSprite(int slot) => null;
+        public override void MoveImage(int x, int y, int width, int height, int toX, int toY) => Moves.Add((x, y, width, height, toX, toY));
+        public override int ActionResult(Xeno.Battle.BattleEffectTask task) => throw new InvalidOperationException("no action in a build case");
     }
 
     public static int Run(string path)

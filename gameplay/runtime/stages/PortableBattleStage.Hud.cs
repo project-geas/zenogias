@@ -231,9 +231,9 @@ public sealed partial class PortableBattleStage
             if (!TryProjectSlot(slot, cam, out int sx, out int sy)) continue;
             int y = Math.Clamp(sy - 34 + bob, 16, 204);
             int x = Math.Clamp(sx, 12, 308);
-            uint p0 = (uint)(ushort)x | ((uint)(ushort)(y + 10) << 16);
-            uint p1 = (uint)(ushort)(x - 7) | ((uint)(ushort)y << 16);
-            uint p2 = (uint)(ushort)(x + 7) | ((uint)(ushort)y << 16);
+            uint p0 = PsxMath.PackPoint(x, y + 10);
+            uint p1 = PsxMath.PackPoint(x - 7, y);
+            uint p2 = PsxMath.PackPoint(x + 7, y);
             _hudPackets.Add(new MenuPacket([0x30000000u | tipColor, p0, topColor, p1, topColor, p2]));
         }
     }
@@ -480,16 +480,10 @@ public sealed partial class PortableBattleStage
         if (!_resultsActive) return false;
         _resultsFrames++;
         Playback.Frame();
-        SyncCombatants();
-        SyncEffectTasks();
-        SyncGears();
-        SyncCamera();
+        SyncScene();
         _vramPictures.Flush();
 
-        if (_hudWritesOverflow) _hudPresenter.Invalidate();
-        else foreach (var (x, y, w, h) in _hudWrites) _hudPresenter.Invalidate(x, y, w, h);
-        _hudWrites.Clear();
-        _hudWritesOverflow = false;
+        _hudWrites.Flush(_hudPresenter);
         _hudPresenter.Present(_resultsPackets);
         _mount.Field.AdvancePresentation();
         _mount.Field.CommitPresentationFrame();

@@ -77,13 +77,12 @@ public static class MenuAbilitiesScreen
     /// top level's panels and gold.</summary>
     private static void Frame(MenuProgram program, MenuAbilitiesView view, MenuOrderTable table, bool fromStatus, MenuScreenMatrix? matrix, Shown parts, MenuEntry.Top? top)
     {
-        void Add(MenuPacket packet) => table.Add(Entry, packet);
-        var through = matrix?.Through(Add) ?? Add;
+        var through = matrix?.Through(table.AddElement) ?? table.AddElement;
         if (parts.Labels) foreach (var label in view.Labels) through(Label(program, label));
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        if (top is { } shown) MenuEntry.Panels(program, shown, Add);
-        MenuEntry.Money(program, top, Add);
-        if (parts.Clock is { } ticks) MenuMainScreen.PlayTime(program, ticks, Add);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        if (top is { } shown) MenuEntry.Panels(program, shown, table.AddElement);
+        MenuEntry.Money(program, top, table.AddElement);
+        if (parts.Clock is { } ticks) MenuMainScreen.PlayTime(program, ticks, table.AddElement);
         if (parts.ListCursor) MenuItemsScreen.ListCursor(program, view.Cell, view.CursorTicks, through, mode: 2);
         if (parts.Rows) RowsAndDescription(program, view, through);
         MenuMarkers.Draw(program, 2, view.ListedMembers, through);
@@ -92,8 +91,8 @@ public static class MenuAbilitiesScreen
         if (parts.Clock != null) windows.Add(MenuMainScreen.Windows[1]);
         if (parts.Rows) windows.AddRange(Windows(program, view.Kind));
         MenuWindows.Link(program, table, windows, matrix);
-        MenuArcs.Dimmed(program, view.MainCursor, Add);
-        if (fromStatus) MenuArcs.Options(program, 0, view.MainCursor, (int)StatusOption.Abilities, StatusScreenState.Options, Add);
+        MenuArcs.Dimmed(program, view.MainCursor, table.AddElement);
+        if (fromStatus) MenuArcs.Options(program, 0, view.MainCursor, (int)StatusOption.Abilities, StatusScreenState.Options, table.AddElement);
         MenuMainScreen.Backdrop(table);
     }
 

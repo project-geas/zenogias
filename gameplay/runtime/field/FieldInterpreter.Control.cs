@@ -144,16 +144,18 @@ public sealed partial class FieldInterpreter
         if (control.Running == 0 || control.Ready == 0 || Host.FieldBusy || Host.Movie.Request != 0) { Yielded = true; return; }
         control.PlayerHold = -1;
         if (control.Exit != 0)
-        {
-            int entry = ImmediateOrVariable(3), field = ImmediateOrVariable(1);
-            FieldChangeBookkeeping();                                                    // 80092f44
-            control.Exit = 0;
-            Set(2, entry);
-            control.Field = field;
-            Host.FieldChangeRequested();
-        }
+            RequestFieldChange(ImmediateOrVariable(1), ImmediateOrVariable(3));
         Yielded = true;
         Advance(5);
+    }
+
+    private void RequestFieldChange(int field, int entry)
+    {
+        FieldChangeBookkeeping();                                                    // 80092f44
+        Host.Control.Exit = 0;
+        Set(2, entry);
+        Host.Control.Field = field;
+        Host.FieldChangeRequested();
     }
 
     /// <summary>

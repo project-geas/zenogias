@@ -92,11 +92,7 @@ public sealed class PortableGearShopMenu : IDisposable
     public bool HandleInputAction(string action)
     {
         if (!IsOpen) return false;
-        int button = action switch
-        {
-            "ui_right" => 0, "ui_down" => 1, "ui_left" => 2, "ui_up" => 3, "ui_accept" => 4, "ui_cancel" => 5,
-            _ => -1,
-        };
+        int button = PortableMenuFramePresenter.MapMenuButton(action);
         if (button < 0) return false;
         return Press(button);
     }

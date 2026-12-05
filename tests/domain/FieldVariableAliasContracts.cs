@@ -28,5 +28,5 @@ internal static class FieldVariableAliasContracts
         bool rejected=false; try { vm.Set(0x8006,1); } catch(ArgumentOutOfRangeException) {rejected=true;} Check(rejected,"unowned native memory accepted");
         Console.WriteLine("FIELD_VARIABLE_ALIAS_PASS raw8004=4 pc=6 low4_preserved ordinary_odd=1 unknown_rejected=1");
     }
-    private static void Check(bool ok,string message) {if(!ok)throw new Exception(message);}
+    private static void Check(bool ok, string message) => ContractHelpers.Require(ok, message);
 }

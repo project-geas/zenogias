@@ -88,7 +88,7 @@ public static partial class WorldMapCutsceneRoutines
                 wait, wait, wait, wait, wait, wait, wait, wait, 0x80079364, 0x800793d0, 0x8007942c);
             bool Count() { slot.Frames--; return slot.Frames > 0; }
             void Next(long frames) { slot.Frames = (short)Signed(program, frames, 9); slot.Phase++; }
-            void Sound(long ori) => map.Call(SoundStart, Unsigned(program, ori, 0xd));
+            void Sound(long ori) => PlaySound(map, ori);
             void Fade(long ori, long frames) => map.Call(SoundFade, Unsigned(program, ori, 0xd), 0, Signed(program, frames, 9));
             void Shake(long modulus, long bias)
             {
@@ -197,11 +197,7 @@ public static partial class WorldMapCutsceneRoutines
             Expect(program, "descent init", (0x800796a0, 0xa4400020), (0x800796b8, 0xac430028), (0x800796bc, 0xac44002c), (0x800796c0, 0xac450030), (0x800796cc, 0xac430034), (0x800796d4, 0xac430054),
                 (0x800796dc, 0xac430058), (0x800796e4, 0xac43005c), (0x800796ec, 0xac430060), (0x800796f4, 0xac400050), (0x800796f8, 0xac430064), (0x8007973c, 0xa4620018), (0x80079744, 0xa460001a),
                 (0x80079748, 0xa462001c), (0x80079758, 0x0c00e798), (0x8007975c, 0x34840036), (0x80079710, 0xacc30000));
-            slot.Phase = 0;
-            for (int word = 0; word < 4; word++) slot.Word(0x28 + word * 4, map.Focus[word]);
-            slot.Word(0x54, Signed(program, 0x800796d0, 9)); slot.Word(0x58, Signed(program, 0x800796d8, 9)); slot.Word(0x5c, Signed(program, 0x800796e0, 9));
-            slot.Word(0x60, Signed(program, 0x800796e8, 9)); slot.Word(0x50, 0); slot.Word(0x64, Signed(program, 0x800796f0, 9));
-            for (int word = 0; word < 4; word++) map.Target[word] = slot.Word(0x28 + word * 4);
+            Flight.InitFocusSlot(map, slot, 0x800796d0);
             var body = map.Instances[0];
             body.RotationX = (short)Signed(program, 0x80079738, 9); body.RotationY = 0; body.RotationZ = (short)Signed(program, 0x80079740, 9);
             map.Call(SoundStart, Unsigned(program, 0x8007975c, 0xd));

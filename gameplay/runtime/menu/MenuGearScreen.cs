@@ -132,18 +132,17 @@ public static class MenuGearScreen
 
     public static void Draw(MenuProgram program, MenuGearView view, MenuOrderTable table)
     {
-        void Add(MenuPacket packet) => table.Add(Entry, packet);
-        LabelStrips(program, view.LabelWidths, Add);
-        MenuMainScreen.Cursor(program, view.Cursor + 7, Add);
-        MenuCharacterPage.Draw(program, 1, view.Slot, view.Character, view.Gear, view.Mounted, view.Values, Add);
-        MenuStatBlock.Draw(program, 0x98, 0x26, 1, view.Stats, view.Stats, Add);
-        Parts(program, view.EquipmentWidths, Add);
-        MenuMainScreen.PlayTime(program, view.PlayTicks, Add);
+        LabelStrips(program, view.LabelWidths, table.AddElement);
+        MenuMainScreen.Cursor(program, view.Cursor + 7, table.AddElement);
+        MenuCharacterPage.Draw(program, 1, view.Slot, view.Character, view.Gear, view.Mounted, view.Values, table.AddElement);
+        MenuStatBlock.Draw(program, 0x98, 0x26, 1, view.Stats, view.Stats, table.AddElement);
+        Parts(program, view.EquipmentWidths, table.AddElement);
+        MenuMainScreen.PlayTime(program, view.PlayTicks, table.AddElement);
         // 801e2300: 801d3488(0, 1), the Gear members' count (work+33bh).
-        MenuMarkers.Draw(program, 0, view.GearMembers, Add);
+        MenuMarkers.Draw(program, 0, view.GearMembers, table.AddElement);
         MenuWindows.Link(program, table, [new MenuWindow(1, 0xcc, 0xc6, 0x50, 0x10)]);
-        MenuArcs.Dimmed(program, view.MainCursor, Add);
-        MenuArcs.Options(program, 0, view.MainCursor, view.Cursor, 4, Add);
+        MenuArcs.Dimmed(program, view.MainCursor, table.AddElement);
+        MenuArcs.Options(program, 0, view.MainCursor, view.Cursor, 4, table.AddElement);
         MenuMainScreen.Backdrop(table);
     }
 

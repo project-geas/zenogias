@@ -10,6 +10,7 @@
     <RootNamespace>Xeno.Tests.FieldVm</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../ArchitectureRuleRunner.cs" />
     <Compile Include="*.cs" />
     <!-- The reachability walk the opcode scan shares with battlevm's destination scan. -->
     <Compile Include="../battlevm/FieldReach.cs" />

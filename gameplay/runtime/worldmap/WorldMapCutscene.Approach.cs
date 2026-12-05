@@ -383,7 +383,6 @@ public static partial class WorldMapCutsceneRoutines
     {
         public static readonly Beam Instance = new();
         private static void Verify(WorldMapProgram program) => ExpectDigest(program, "beam", (0x8007f8ac, 0x8007fc8c, "27ca49dbec1b55e2"), (0x800701cc, 0x800701e0, "fc0ba0b2d1dce4c6"));
-        private static int SlotOf(WorldMapCutscene map, WorldMapTaskSlot slot) => Array.IndexOf(map.Tasks, slot);
         private static int Scale(WorldMapCutscene map, int index) => map.Program.Half(0x8009a684 + index * 2) & 0xffff;   // 8007f93c / 8007fa64
         public short Init(WorldMapCutscene map, WorldMapTaskSlot slot)
         {

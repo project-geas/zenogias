@@ -48,5 +48,5 @@ internal static class StatusEtherContracts
         }
         Console.WriteLine($"XENO_STATUS_ETHER_NATIVE_PASS cases={count}");
     }
-    private static void Check(CommandResult result){if(!result.Succeeded)throw new Exception(result.Error);}
+    private static void Check(CommandResult result) => ContractHelpers.Check(result);
 }

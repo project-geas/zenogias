@@ -10,11 +10,8 @@ namespace Xeno.Tests.BattleFx;
 /// roster (sets whose enemies are all Gears read no sprite roster in the battle).</summary>
 internal static class EnemySets
 {
-    /// <summary>The enemy sets the disc's field formations name (directory 13 holds a set's AI file and roster at 2s / 2s+1
-    /// for these; its later files are other data).</summary>
-    public static SortedSet<int> Named(XenoDisc disc)
+    private static IEnumerable<(int Field, int Battle, BattleFormation Row)> Formations(XenoDisc disc)
     {
-        var sets = new SortedSet<int>();
         for (int field = 0; field < 800; field++)
         {
             byte[] encounters;
@@ -23,11 +20,14 @@ internal static class EnemySets
             for (int battle = 0; battle < 16; battle++)
             {
                 var row = new BattleFormation(BattleArenaSource.Formation(encounters, battle));
-                if (Enumerable.Range(0, 8).Any(row.HasEnemy)) sets.Add(row.EnemySet);
+                if (Enumerable.Range(0, 8).Any(row.HasEnemy)) yield return (field, battle, row);
             }
         }
-        return sets;
     }
+
+    /// <summary>The enemy sets the disc's field formations name (directory 13 holds a set's AI file and roster at 2s / 2s+1
+    /// for these; its later files are other data).</summary>
+    public static SortedSet<int> Named(XenoDisc disc) => new(Formations(disc).Select(f => f.Row.EnemySet));
 
     public static int Run(string[] discs)
     {
@@ -36,19 +36,11 @@ internal static class EnemySets
         {
             using var disc = XenoDisc.OpenImage(discs[number - 1]);
             var used = new SortedDictionary<int, List<string>>();
-            for (int field = 0; field < 800; field++)
+            foreach (var (field, battle, row) in Formations(disc))
             {
-                byte[] encounters;
-                try { encounters = FieldArchive.Load(disc, field).Encounters; } catch (Exception) { continue; }
-                if (encounters.Length < 0x210) continue;
-                for (int battle = 0; battle < 16; battle++)
-                {
-                    var row = new BattleFormation(BattleArenaSource.Formation(encounters, battle));
-                    if (!Enumerable.Range(0, 8).Any(row.HasEnemy)) continue;
-                    if (!used.TryGetValue(row.EnemySet, out var where)) used[row.EnemySet] = where = new();
-                    bool onFoot = Enumerable.Range(0, 8).Any(i => row.HasEnemy(i) && !row.EnemyMounted(i));
-                    where.Add($"{field}.{battle}{(onFoot ? "" : "g")}");
-                }
+                if (!used.TryGetValue(row.EnemySet, out var where)) used[row.EnemySet] = where = new();
+                bool onFoot = Enumerable.Range(0, 8).Any(i => row.HasEnemy(i) && !row.EnemyMounted(i));
+                where.Add($"{field}.{battle}{(onFoot ? "" : "g")}");
             }
             int refused = 0;
             foreach (var (set, where) in used)

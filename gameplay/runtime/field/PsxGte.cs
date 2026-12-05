@@ -11,7 +11,8 @@ namespace Xeno.Field;
 /// </summary>
 public static class PsxGte
 {
-    private static BattlingMatrix B(in GteMatrix m) => new() { M00 = m.M11, M01 = m.M12, M02 = m.M13, M10 = m.M21, M11 = m.M22, M12 = m.M23, M20 = m.M31, M21 = m.M32, M22 = m.M33, Tx = m.TX, Ty = m.TY, Tz = m.TZ };
+    public static BattlingMatrix ToBattlingMatrix(in GteMatrix m) => new() { M00 = m.M11, M01 = m.M12, M02 = m.M13, M10 = m.M21, M11 = m.M22, M12 = m.M23, M20 = m.M31, M21 = m.M32, M22 = m.M33, Tx = m.TX, Ty = m.TY, Tz = m.TZ };
+    private static BattlingMatrix B(in GteMatrix m) => ToBattlingMatrix(m);
     private static GteMatrix G(in BattlingMatrix m) => new(m.M00, m.M01, m.M02, m.M10, m.M11, m.M12, m.M20, m.M21, m.M22, m.Tx, m.Ty, m.Tz);
 
     public static GteMatrix RotMatrix(short x, short y, short z) { var m = new BattlingMatrix(); BattlingMath.RotMatrix(x, y, z, ref m); return G(m); }

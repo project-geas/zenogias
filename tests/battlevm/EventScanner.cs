@@ -47,29 +47,20 @@ internal static class EventScanner
                 {
                     int start = program.Entry(actor, entry);
                     if (start >= code.Length) continue;
-                    routines++; bool whole = true; var pending = new Stack<int>(); pending.Push(start);
-                    while (pending.Count > 0)
-                    {
-                        int pc = pending.Pop();
-                        while (pc >= 0 && pc < code.Length && seen.Add(pc))
+                    routines++; bool whole = true;
+                    WalkRoutine(code, start, seen,
+                        (_, _, info) =>
                         {
-                            int op = code[pc]; var info = BattleEventOpcodes.Find(op);
-                            if (info is null || info.Length == 0 || pc + info.Length > code.Length)
-                            {
-                                whole = false;
-                                if (!stops.TryGetValue(op, out var stop)) stops[op] = stop = new();
-                                stop.Count++; if (stop.Where.Count < 8) stop.Where.Add($"{disc}:{number}@{pc:x}");
-                                break;
-                            }
                             reached++;
-                            if (!usage.TryGetValue(op, out var used)) usage[op] = used = new();
+                            if (!usage.TryGetValue(info.Code, out var used)) usage[info.Code] = used = new();
                             used.Count++; if (used.Where.Count < 8) used.Where.Add($"{disc}:{number}");
-                            if (op == 0) break;
-                            if (op == 1) { pc = code[pc + 1] | code[pc + 2] << 8; continue; }
-                            if (op == 2) pending.Push(code[pc + 6] | code[pc + 7] << 8);
-                            pc += info.Length;
-                        }
-                    }
+                        },
+                        (pc, op) =>
+                        {
+                            whole = false;
+                            if (!stops.TryGetValue(op, out var stop)) stops[op] = stop = new();
+                            stop.Count++; if (stop.Where.Count < 8) stop.Where.Add($"{disc}:{number}@{pc:x}");
+                        });
                     if (whole) complete++;
                 }
         }
@@ -91,5 +82,26 @@ internal static class EventScanner
         Scanner.Write(report, "## Battle event programs", text.ToString());
         Console.WriteLine($"BATTLEVM_EVENT_SCAN programs={programs} routines={routines} complete={complete} reached={reached} opcodes={usage.Count} implemented={implemented} unestablished={stops.Count}");
         return implemented == usage.Count && stops.Count == 0 ? 0 : 1;
+    }
+
+    internal delegate void RoutineVisitor(ReadOnlySpan<byte> code, int pc, BattleEventOpcode info);
+
+    internal static void WalkRoutine(ReadOnlySpan<byte> code, int start, HashSet<int> seen, RoutineVisitor visit, Action<int, int> onStop)
+    {
+        var pending = new Stack<int>(); pending.Push(start);
+        while (pending.Count > 0)
+        {
+            int pc = pending.Pop();
+            while (pc >= 0 && pc < code.Length && seen.Add(pc))
+            {
+                int op = code[pc]; var info = BattleEventOpcodes.Find(op);
+                if (info is null || info.Length == 0 || pc + info.Length > code.Length) { onStop(pc, op); break; }
+                visit(code, pc, info);
+                if (op == 0) break;
+                if (op == 1) { pc = XenoBinary.U16(code, pc + 1); continue; }
+                if (op == 2) pending.Push(XenoBinary.U16(code, pc + 6));
+                pc += info.Length;
+            }
+        }
     }
 }

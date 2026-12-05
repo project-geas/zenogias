@@ -380,9 +380,9 @@ public sealed class FieldTextSource(Xeno.Disc.XenoFont font, byte[] system, Func
     public int FontBase => font.Base;
     public TextCursor SystemMember(int member)
     {
-        int count = BitConverter.ToInt32(system, 0);
+        int count = XenoBinary.S32(system, 0);
         if ((uint)member >= (uint)count) throw new InvalidOperationException($"System text member {member} is outside its {count} members.");
-        return new TextCursor(system, BitConverter.ToInt32(system, 4 + 4 * member));
+        return new TextCursor(system, XenoBinary.S32(system, 4 + 4 * member));
     }
     public TextCursor Name(int slot) => new(name(slot), 0);
     public int PartyName(int code) => partyName(code - 0x80);
@@ -393,7 +393,7 @@ public sealed class FieldTextSource(Xeno.Disc.XenoFont font, byte[] system, Func
     /// <summary>The button map as the pad init leaves it, from the boot executable's bytes at 80050238.</summary>
     public static byte[] ButtonMap(byte[] executable)
     {
-        uint load = BitConverter.ToUInt32(executable, 24);
+        uint load = XenoBinary.U32(executable, 24);
         var map = executable.AsSpan((int)(0x80050238u - load) + 2048, 0x100).ToArray();
         for (int index = 0; index < 8; index++) map[index] = (byte)index;
         map[0] = 1;

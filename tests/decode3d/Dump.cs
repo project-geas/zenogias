@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
 using Xeno.Disc;
 
@@ -17,12 +16,6 @@ internal static class Dump
         using var stream = File.Create(Path.Combine(folder, "field.json"));
         using var w = new Utf8JsonWriter(stream);
         void Numbers(string name, System.Collections.Generic.IEnumerable<double> values) { w.WriteStartArray(name); foreach (double v in values) w.WriteNumberValue(v); w.WriteEndArray(); }
-        void Triples(string name, System.Collections.Generic.IReadOnlyList<double> values, int size)
-        {
-            w.WriteStartArray(name);
-            for (int at = 0; at < values.Count; at += size) { w.WriteStartArray(); for (int k = 0; k < size; k++) w.WriteNumberValue(values[at + k]); w.WriteEndArray(); }
-            w.WriteEndArray();
-        }
         w.WriteStartObject();
         w.WriteNumber("schema", 1); w.WriteNumber("field", data.Field);
         WriteModels(w, data.Models, null);

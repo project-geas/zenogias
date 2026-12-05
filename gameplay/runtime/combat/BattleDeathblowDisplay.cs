@@ -159,13 +159,19 @@ public sealed partial class BattleDeathblowDisplay
 
     private void Icon(int glyph, int x, int y) => _glyphs.Emit(_icons.Add, glyph, (short)x, (short)y);
 
+    private int RenderStrip(int line, byte[] text)
+    {
+        var strip = _strips[line / 2];
+        int width = LabelRaster.Render(_font, text, _disc, strip, StripWords, line & 1, StripWords * 4 - 12);
+        _vram.Write(StripX + StripWords * (line / 2), StripY, StripWords, Rows, strip);
+        return width;
+    }
+
     /// <summary>80086028: the row's name as line <paramref name="line"/>'s label; returns line + 1.</summary>
     private int Label(int character, int line, int column, int row, int offset)
     {
         var text = _name(character, row) ?? throw new InvalidDataException($"Character {character} has no Deathblow name {row} (80033784).");
-        var strip = _strips[line / 2];
-        int width = LabelRaster.Render(_font, text, _disc, strip, StripWords, line & 1, StripWords * 4 - 12);
-        _vram.Write(StripX + StripWords * (line / 2), StripY, StripWords, Rows, strip);
+        int width = RenderStrip(line, text);
         int x = ((column + offset + 1) * 0x10 + 0x50 + 4 * line) & 0xfffc, y = (0xc8 - 0x10 * line) & 0xfff8;
         int u = 0x78 * (line / 2) & 0xf8, w = width & 0xff;
         _labels.Add(MenuPacket.TexturedQuad([((short)x, y), ((short)(x + w), y), ((short)x, y + Rows), ((short)(x + w), y + Rows)],

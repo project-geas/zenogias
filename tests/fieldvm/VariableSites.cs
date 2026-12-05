@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
-using System.Buffers.Binary;
 using System.Collections.Generic;
 using Xeno.Disc;
 using Xeno.Field;
@@ -29,26 +28,16 @@ internal static class VariableSites
                     for (int slot = 0; slot < FieldScript.SlotsPerActor; slot++)
                     {
                         if (script.Entry(actor, slot) == 0) continue;
-                        var pending = new Stack<int>(); pending.Push(script.Entry(actor, slot));
-                        while (pending.Count > 0)
+                        MenuSites.WalkSlot(code, script.Entry(actor, slot), seen, (bytes, pc, instruction) =>
                         {
-                            int pc = pending.Pop();
-                            while ((uint)pc < (uint)code.Length && seen.Add(pc))
-                            {
-                                FieldInstruction instruction; try { instruction = FieldOpcodes.Decode(code, pc); } catch { break; }
-                                int start = instruction.Opcode.Code >= 0x100 ? 2 : 1;
-                                for (int at = pc + start; at + 2 <= instruction.Next; at++)
-                                    if (BinaryPrimitives.ReadUInt16LittleEndian(code[at..]) == variable)
-                                    {
-                                        Console.WriteLine($"VARIABLE_SITE {disc.DiscNumber}:{index} actor={actor} slot={slot} pc={pc:x4} at=+{at - pc} op={instruction.Opcode.Name} bytes={FieldOpcodes.Bytes(code, pc, instruction.Next - pc)}");
-                                        sites++; break;
-                                    }
-                                var flow = instruction.Opcode.Flow;
-                                if (flow is OpcodeFlow.Jump or OpcodeFlow.Branch or OpcodeFlow.Call) pending.Push(FieldOpcodes.Target(code, instruction));
-                                if (flow is OpcodeFlow.Jump or OpcodeFlow.Return or OpcodeFlow.Stop) break;
-                                pc = instruction.Next;
-                            }
-                        }
+                            int start = instruction.Opcode.Code >= 0x100 ? 2 : 1;
+                            for (int at = pc + start; at + 2 <= instruction.Next; at++)
+                                if (XenoBinary.U16(bytes, at) == variable)
+                                {
+                                    Console.WriteLine($"VARIABLE_SITE {disc.DiscNumber}:{index} actor={actor} slot={slot} pc={pc:x4} at=+{at - pc} op={instruction.Opcode.Name} bytes={FieldOpcodes.Bytes(bytes, pc, instruction.Next - pc)}");
+                                    sites++; break;
+                                }
+                        });
                     }
             }
         }

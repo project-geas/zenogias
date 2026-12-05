@@ -10,8 +10,8 @@ namespace Xeno.Tests.Domain;
 /// <summary>The native Items screen and field item effects against the original routines (tests/validate_field_items.py).</summary>
 internal static class FieldItemContracts
 {
-    private static void Require(bool condition,string message) { if(!condition)throw new Exception(message); }
-    private static void Write(CharacterState member,JsonElement state)
+    private static void Require(bool condition,string message) => ContractHelpers.Require(condition,message);
+    internal static void Write(CharacterState member,JsonElement state)
     {
         member.Hp=state.GetProperty("Hp").GetInt32();member.MaxHp=state.GetProperty("MaxHp").GetInt32();member.Ep=state.GetProperty("Ep").GetInt32();member.MaxEp=state.GetProperty("MaxEp").GetInt32();
         member.Attack=state.GetProperty("Attack").GetInt32();member.Defence=state.GetProperty("Defence").GetInt32();member.Ether=state.GetProperty("Ether").GetInt32();member.EtherDefence=state.GetProperty("EtherDefence").GetInt32();member.WeightExtra=state.GetProperty("WeightExtra").GetInt32();
@@ -45,20 +45,7 @@ internal static class FieldItemContracts
             // The Items screen starts on the menu's first listed slot (work+0x4dc); the fixture's other choices are not reachable.
             if(test.GetProperty("member").GetInt32()!=menu.Member)continue;
             var screen=new ItemsScreenState(catalog.Items);Require(screen.Open(menu),"The Items screen did not open.");
-            var inputs=new Queue<int>(test.GetProperty("inputs").EnumerateArray().Select(static value=>value.GetInt32()));
-            var log=new List<(int,int)>();var sounds=new List<int>();bool open=true;
-            while(open)
-            {
-                int code=inputs.Count!=0?inputs.Dequeue():5;
-                if(screen.Listing)log.Add((screen.Cursor,screen.Scroll));
-                open=screen.Frame(code);frames++;
-                if(screen.Sound==ItemsScreenSound.Used)sounds.Add(0x37);else if(screen.Sound==ItemsScreenSound.Buzz)sounds.Add(4);
-            }
-            var expected=test.GetProperty("log").EnumerateArray().Select(static entry=>(entry[0].GetInt32(),entry[1].GetInt32())).ToList();
-            Require(log.SequenceEqual(expected),$"The cursor trace differs from 801dbe54 in session {sessions}: frame {Enumerable.Range(0,Math.Min(log.Count,expected.Count)).FirstOrDefault(index=>log[index]!=expected[index],-1)} of {log.Count}/{expected.Count}");
-            // Sounds 1..3 belong to the pad reader the fixture replaces.
-            Require(sounds.SequenceEqual(test.GetProperty("sounds").EnumerateArray().Select(static value=>value.GetInt32())),"The use and refusal sounds differ from 801db920.");
-            Require(inputs.Count==test.GetProperty("unread").GetInt32(),"The screen consumed a different number of frames.");
+            RunSession(screen,test,$"session {sessions}",ref frames);
             slot=0;foreach(var id in test.GetProperty("final_ids").EnumerateArray()){Require(bank[slot].Item==id.GetInt32(),$"Slot {slot} holds a different item.");slot++;}
             slot=0;foreach(var quantity in test.GetProperty("final_quantities").EnumerateArray()){Require(bank[slot].Quantity==quantity.GetInt32(),$"Slot {slot} holds a different quantity.");slot++;}
             id2=0;foreach(var state in test.GetProperty("final_characters").EnumerateArray()){{var m=world.Roster.Get(id2);Require(Same(m,state),$"Character {id2} differs after session {sessions}: {m.Hp}/{m.MaxHp} {m.Ep}/{m.MaxEp} {m.Attack} {m.Defence} {m.Ether} {m.EtherDefence} {m.WeightExtra} vs {state} party {string.Join(",",party)}");}id2++;}
@@ -66,5 +53,21 @@ internal static class FieldItemContracts
         }
         Require(sessions==root.GetProperty("sessions").GetArrayLength(),"A session was not comparable.");
         Console.WriteLine($"XENO_NATIVE_FIELD_ITEMS_PASS effects={effects} sessions={sessions} frames={frames}");
+    }
+    internal static void RunSession(ItemsScreenState screen,JsonElement test,string name,ref int frames)
+    {
+        var inputs=new Queue<int>(test.GetProperty("inputs").EnumerateArray().Select(static value=>value.GetInt32()));
+        var log=new List<(int,int)>();var sounds=new List<int>();bool open=true;
+        while(open)
+        {
+            int code=inputs.Count!=0?inputs.Dequeue():5;
+            if(screen.Listing)log.Add((screen.Cursor,screen.Scroll));
+            open=screen.Frame(code);frames++;
+            if(screen.Sound==ItemsScreenSound.Used)sounds.Add(0x37);else if(screen.Sound==ItemsScreenSound.Buzz)sounds.Add(4);
+        }
+        var expected=test.GetProperty("log").EnumerateArray().Select(static entry=>(entry[0].GetInt32(),entry[1].GetInt32())).ToList();
+        Require(log.SequenceEqual(expected),$"The cursor trace differs from 801dbe54 in {name}: frame {Enumerable.Range(0,Math.Min(log.Count,expected.Count)).FirstOrDefault(index=>log[index]!=expected[index],-1)} of {log.Count}/{expected.Count}");
+        Require(sounds.SequenceEqual(test.GetProperty("sounds").EnumerateArray().Select(static value=>value.GetInt32())),"The use and refusal sounds differ in "+name);
+        Require(inputs.Count==test.GetProperty("unread").GetInt32(),"The screen consumed a different number of frames in "+name);
     }
 }

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
-using System.Buffers.Binary;
 using Xeno.Disc;
 
 namespace Xeno.Battle;
@@ -74,12 +73,12 @@ public sealed class GearSkeleton
         return record * RecordSize + offset;
     }
     public byte U8(int record, int at) => Records[At(record, at)];
-    public ushort U16(int record, int at) => BinaryPrimitives.ReadUInt16LittleEndian(Records.AsSpan(At(record, at)));
-    public short S16(int record, int at) => BinaryPrimitives.ReadInt16LittleEndian(Records.AsSpan(At(record, at)));
-    public int S32(int record, int at) => BinaryPrimitives.ReadInt32LittleEndian(Records.AsSpan(At(record, at)));
-    public void Set8(int record, int at, int value) => Records[At(record, at)] = unchecked((byte)value);
-    public void Set16(int record, int at, int value) => BinaryPrimitives.WriteInt16LittleEndian(Records.AsSpan(At(record, at)), unchecked((short)value));
-    public void Set32(int record, int at, int value) => BinaryPrimitives.WriteInt32LittleEndian(Records.AsSpan(At(record, at)), value);
+    public ushort U16(int record, int at) => XenoBinary.U16(Records, At(record, at));
+    public short S16(int record, int at) => XenoBinary.S16(Records, At(record, at));
+    public int S32(int record, int at) => XenoBinary.S32(Records, At(record, at));
+    public void Set8(int record, int at, int value) => XenoBinary.Set8(Records, At(record, at), value);
+    public void Set16(int record, int at, int value) => XenoBinary.Set16(Records, At(record, at), value);
+    public void Set32(int record, int at, int value) => XenoBinary.Set32(Records, At(record, at), value);
 
     /// <summary>A MATRIX (nine s16, two bytes pad, three s32 translation) at <paramref name="at"/> of a record (+0c, +2c).</summary>
     public Xeno.Battling.BattlingMatrix Matrix(int record, int at) => new()

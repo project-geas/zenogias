@@ -96,11 +96,7 @@ public sealed class GearScreenState
         Mounted=Character.Mounted;_shown=Member;Recalculations++;
     }
     /// <summary>801d9704 with its third argument set: the next or previous slot whose member has a Gear, wrapping.</summary>
-    private int Step(int slot,int direction)
-    {
-        do slot=(slot+direction+_party.Length)%_party.Length;while(!_gear[slot]);
-        return slot;
-    }
+    private int Step(int slot,int direction) => MainMenuState.StepGear(_gear,slot,direction);
     /// <summary>One input code of the loop at 801e2448 (jump table 801c518c).</summary>
     public GearScreenResult Press(int code)
     {

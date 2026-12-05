@@ -692,18 +692,23 @@ public sealed partial class BattleEffectVm
     }
 
     /// <summary>800ba768.</summary>
+    private void JumpGeometry(BattleEffectTask task, out int heading, out int distance, out int height)
+    {
+        int dx = task.S16(0xa0) - task.S16(2), dz = task.S16(0xa4) - task.S16(0xa);
+        var arctangent = Arctangent ?? throw new BattleEffectException("The battle effect interpreter needs the kernel arctangent (8004b32c).");
+        heading = -arctangent.Atan2(dz, dx);
+        distance = Xeno.Battling.BattlingMath.SquareRoot0(unchecked((short)dx * (short)dx + (short)dz * (short)dz));
+        int ground = Terrain == null ? task.S16(0xa2) : Terrain.Ground(task.S16(0xa0), task.S16(0xa2), task.S16(0xa4), task.S32(0x78)).Height;
+        height = task.S16(0xa2) < ground ? task.S16(0xa2) : ground;  // 800ba870..800ba88c: the higher of the two (y down)
+    }
+
     public void AimJump(BattleEffectTask task)
     {
         int gravity = task.S32(0x1c); if (gravity == 0) throw new BattleEffectException($"Battle effect 89 on {task.Name}: a jump aimed without gravity divides by zero (800ba790).");
         int time = -(task.S32(0x10) * 2 / gravity);
         task.Set32(4, (int)(task.U32(4) & 0xffff0000u)); task.Set32(0, (int)(task.U32(0) & 0xffff0000u)); task.Set32(8, (int)(task.U32(8) & 0xffff0000u));
-        int dx = task.S16(0xa0) - task.S16(2), dz = task.S16(0xa4) - task.S16(0xa);
-        var arctangent = Arctangent ?? throw new BattleEffectException("The battle effect interpreter needs the kernel arctangent (8004b32c).");
-        int heading = -arctangent.Atan2(dz, dx);
-        int distance = Xeno.Battling.BattlingMath.SquareRoot0(unchecked((short)dx * (short)dx + (short)dz * (short)dz));
+        JumpGeometry(task, out int heading, out int distance, out int height);
         task.Set32(0x18, time != 0 ? (distance << 16) / time : 0);
-        int ground = Terrain == null ? task.S16(0xa2) : Terrain.Ground(task.S16(0xa0), task.S16(0xa2), task.S16(0xa4), task.S32(0x78)).Height;
-        int height = task.S16(0xa2) < ground ? task.S16(0xa2) : ground;  // 800ba870..800ba88c: the higher of the two (y down)
         if (time != 0) task.Set32(0x10, task.S32(0x10) + ((height << 16) - task.S32(4)) / time);
         JumpHeading(task, heading);
         Motion(task, verticalOnly: true);

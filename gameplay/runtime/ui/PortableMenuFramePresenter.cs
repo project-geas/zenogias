@@ -212,6 +212,12 @@ public sealed class PortableMenuFramePresenter : IDisposable
         layer.Quad(null, [a, b + along, a + across, b + along + across], zeroUv, [colour, colour, colour, colour], blend);
     }
 
+    internal static int MapMenuButton(string action) => action switch
+    {
+        "ui_right" => 0, "ui_down" => 1, "ui_left" => 2, "ui_up" => 3, "ui_accept" => 4, "ui_cancel" => 5,
+        _ => -1,
+    };
+
     private static OverlayBlend Blend(int rate) => rate switch { 2 => OverlayBlend.Subtract, 1 or 3 => OverlayBlend.Add, _ => OverlayBlend.Normal };
     private static Vector4 Shade(uint word) => new(Math.Min(2f, (word & 0xff) / 128f), Math.Min(2f, (word >> 8 & 0xff) / 128f), Math.Min(2f, (word >> 16 & 0xff) / 128f), 1f);
     private static Vector4 Flat(uint word, bool semi, int mode)
@@ -284,5 +290,26 @@ public sealed class PortableMenuFramePresenter : IDisposable
     {
         Clear();
         Invalidate();
+    }
+}
+
+/// <summary>Tracks dirty VRAM write rectangles (up to 64 before falling back to full invalidation) and flushes them to a <see cref="PortableMenuFramePresenter"/>.</summary>
+internal sealed class VramWriteTracker
+{
+    private readonly List<(int X, int Y, int W, int H)> _writes = new();
+    private bool _overflow;
+
+    public void Record(int x, int y, int width, int height)
+    {
+        if (_writes.Count < 64) _writes.Add((x, y, width, height));
+        else _overflow = true;
+    }
+
+    public void Flush(PortableMenuFramePresenter presenter)
+    {
+        if (_overflow) presenter.Invalidate();
+        else foreach (var (x, y, w, h) in _writes) presenter.Invalidate(x, y, w, h);
+        _writes.Clear();
+        _overflow = false;
     }
 }

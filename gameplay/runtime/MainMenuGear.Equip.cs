@@ -117,15 +117,7 @@ public static class GearEquipRules
     }
 
     /// <summary>801e0434 in Gear mode: Gear +4 is emptied and its id returns to bank 3 as in the character mode.</summary>
-    public static void Unload(ItemStack[] bank,GearState gear)
-    {
-        int id=gear.PrimaryWeaponId;bool found=false;gear.PrimaryWeaponId=0;
-        for(int slot=0;slot<bank.Length;slot++)
-            if(bank[slot].Item==id){found=true;if(++bank[slot].Quantity>99)bank[slot].Quantity=99;}
-        if(found)return;
-        for(int slot=0;slot<bank.Length;slot++)
-            if(bank[slot].Item==0){bank[slot]=new() {Item=id,Quantity=1};return;}
-    }
+    public static void Unload(ItemStack[] bank,GearState gear) => CharacterEquipRules.UnloadItem(bank,ref gear.PrimaryWeaponId);
 }
 
 /// <summary>
@@ -177,11 +169,7 @@ public sealed class GearEquipScreenState
         _shownMember=_shownCursor=_shownTop=None;Shown=shown;_equipment.InitializeMenuFields(Gear);_snapshot.Take(Gear,Shown);return true;
     }
     /// <summary>801d9704 with its third argument set: the next or previous slot whose member has a Gear, wrapping.</summary>
-    private int Step(int slot,int direction)
-    {
-        do slot=(slot+direction+_party.Length)%_party.Length;while(!_gear[slot]);
-        return slot;
-    }
+    private int Step(int slot,int direction) => MainMenuState.StepGear(_gear,slot,direction);
     private void CloseList()
     {
         Cursor=Top=0;ListOpen=false;_shownCursor=None;_shownMember=None;_preview=false;

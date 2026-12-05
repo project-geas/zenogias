@@ -28,10 +28,7 @@ internal static class RecordCases
                 else if (kind == "clear") { records.SetIndex(record); records.Clear(); }
                 else
                 {
-                    var amounts = step.GetProperty("amounts").EnumerateArray().Select(e => e.GetInt32()).ToArray();
-                    var types = step.GetProperty("types").EnumerateArray().Select(e => e.GetInt32()).ToArray();
-                    var packets = new DamagePacket[BattleState.SlotCount];
-                    for (int slot = 0; slot < packets.Length; slot++) packets[slot] = new DamagePacket { Type = types[slot] == 0xff ? -1 : types[slot], Amount = amounts[slot] };
+                    var packets = BuilderCases.Packets(step);
                     records.CommitTotals(packets); records.Commit(record, packets);
                 }
             }
@@ -42,18 +39,23 @@ internal static class RecordCases
                 int mine = records.Byte(i / BattleActionRecords.Size, i % BattleActionRecords.Size);
                 if (mine != expected[i]) differences.Add($"r{i / BattleActionRecords.Size}+{i % BattleActionRecords.Size:x2} {mine:x}!={expected[i]:x2}");
             }
-            var types0 = Convert.FromHexString(item.GetProperty("accumulated_types").GetString()!);
-            var amounts0 = Convert.FromHexString(item.GetProperty("accumulated_amounts").GetString()!);
-            for (int slot = 0; slot < BattleState.SlotCount; slot++)
-            {
-                if (records.AccumulatedType(slot) != types0[slot]) differences.Add($"800d2d5c+{slot:x} {records.AccumulatedType(slot):x}!={types0[slot]:x2}");
-                int amount = amounts0[2 * slot] | amounts0[2 * slot + 1] << 8;
-                if (records.AccumulatedAmount(slot) != amount) differences.Add($"800d2d70+{2 * slot:x} {records.AccumulatedAmount(slot):x}!={amount:x4}");
-            }
+            CompareAccumulated(records, item, differences);
             if (differences.Count == 0) continue;
             failed++; if (failed <= 20) Console.WriteLine($"FAIL case {total - 1}: {string.Join(", ", differences.Take(8))}");
         }
         Console.WriteLine($"GEARVM_RECORDS cases={total} failed={failed} steps={steps} " + string.Join(' ', kinds.Select(k => $"{k.Key}:{k.Value}")));
         return failed == 0 ? 0 : 1;
+    }
+
+    internal static void CompareAccumulated(BattleActionRecords records, JsonElement item, List<string> differences)
+    {
+        var types0 = Convert.FromHexString(item.GetProperty("accumulated_types").GetString()!);
+        var amounts0 = Convert.FromHexString(item.GetProperty("accumulated_amounts").GetString()!);
+        for (int slot = 0; slot < BattleState.SlotCount; slot++)
+        {
+            if (records.AccumulatedType(slot) != types0[slot]) differences.Add($"800d2d5c+{slot:x} {records.AccumulatedType(slot):x}!={types0[slot]:x2}");
+            int amount = Xeno.XenoBinary.U16(amounts0, 2 * slot);
+            if (records.AccumulatedAmount(slot) != amount) differences.Add($"800d2d70+{2 * slot:x} {records.AccumulatedAmount(slot):x}!={amount:x4}");
+        }
     }
 }

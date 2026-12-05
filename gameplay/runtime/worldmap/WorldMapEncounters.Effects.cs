@@ -23,13 +23,10 @@ public sealed partial class WorldMapEncounters
 
     private static void ExpectPlayableEffects(WorldMapProgram program)
     {
-        foreach (var (address, code) in new (long, uint)[]
-        {
+        program.Expect("playable map effects",
             (0x800724a8, 0x0c0223d9), (0x80072920, 0x2404000e), (0x80072924, 0x00002821), (0x80072928, 0x0c022458), (0x8007292c, 0x00003021),
             (0x8008a8c8, 0x1040000d), (0x8008a8f0, 0x0c022532), (0x8008a8f4, 0x2404002f), (0x8008a920, 0x2404002f), (0x8008a928, 0x0c023077),
-            (0x80071a98, 0x0c0225d2), (0x80071aa0, 0x0c02271e), (0x8008ca24, 0x1040000d), (0x8008ca4c, 0x0c022532), (0x8008ca50, 0x2404002c), (0x8008ca7c, 0x2404002c), (0x8008ca84, 0x0c023077),
-        })
-            if (program.Code(address) != code) throw new System.IO.InvalidDataException($"Unverified playable map effects: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+            (0x80071a98, 0x0c0225d2), (0x80071aa0, 0x0c02271e), (0x8008ca24, 0x1040000d), (0x8008ca4c, 0x0c022532), (0x8008ca50, 0x2404002c), (0x8008ca7c, 0x2404002c), (0x8008ca84, 0x0c023077));
     }
 
     /// <summary>800724a8 and 8007290c..8007292c of the playable set-up (<paramref name="mode"/> 0..7).</summary>

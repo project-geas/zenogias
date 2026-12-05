@@ -149,10 +149,10 @@ public sealed class BattleEffectTask
     /// <summary>+40 bits 2..7: the parts the last build made.</summary>
     public int PartCount => (int)((U32(0x40) >> 2) & 0x3f);
     public const int TravelSize = 0x20;
-    public int TravelS32(int at) => BinaryPrimitives.ReadInt32LittleEndian(TravelRecord.AsSpan(at));
-    public ushort TravelU16(int at) => BinaryPrimitives.ReadUInt16LittleEndian(TravelRecord.AsSpan(at));
-    public void SetTravel16(int at, int value) => BinaryPrimitives.WriteInt16LittleEndian(TravelRecord.AsSpan(at), unchecked((short)value));
-    public void SetTravel32(int at, int value) => BinaryPrimitives.WriteInt32LittleEndian(TravelRecord.AsSpan(at), value);
+    public int TravelS32(int at) => XenoBinary.S32(TravelRecord, at);
+    public ushort TravelU16(int at) => XenoBinary.U16(TravelRecord, at);
+    public void SetTravel16(int at, int value) => XenoBinary.Set16(TravelRecord, at, value);
+    public void SetTravel32(int at, int value) => XenoBinary.Set32(TravelRecord, at, value);
     private byte[] TravelRecord => Travel ?? throw new BattleEffectException($"Sprite task {Name}: +a8 bit 0 is set and a handler reads the travel record (+7c), which the task does not have.");
     public bool Travelling => (VmWord & 1) != 0;
     /// <summary>Travel record +0c: the signal c6 / c9 write (the field's fe c1 reads it for a party actor's sprite and clears
@@ -168,14 +168,14 @@ public sealed class BattleEffectTask
 
     public byte U8(int at) => Record[at];
     public sbyte S8(int at) => (sbyte)Record[at];
-    public ushort U16(int at) => BinaryPrimitives.ReadUInt16LittleEndian(Record.AsSpan(at));
-    public short S16(int at) => BinaryPrimitives.ReadInt16LittleEndian(Record.AsSpan(at));
-    public uint U32(int at) => BinaryPrimitives.ReadUInt32LittleEndian(Record.AsSpan(at));
-    public int S32(int at) => BinaryPrimitives.ReadInt32LittleEndian(Record.AsSpan(at));
-    public void Set8(int at, int value) => Record[at] = unchecked((byte)value);
-    public void Set16(int at, int value) => BinaryPrimitives.WriteInt16LittleEndian(Record.AsSpan(at), unchecked((short)value));
-    public void Set32(int at, int value) => BinaryPrimitives.WriteInt32LittleEndian(Record.AsSpan(at), value);
-    public void Set32(int at, uint value) => BinaryPrimitives.WriteUInt32LittleEndian(Record.AsSpan(at), value);
+    public ushort U16(int at) => XenoBinary.U16(Record, at);
+    public short S16(int at) => XenoBinary.S16(Record, at);
+    public uint U32(int at) => XenoBinary.U32(Record, at);
+    public int S32(int at) => XenoBinary.S32(Record, at);
+    public void Set8(int at, int value) => XenoBinary.Set8(Record, at, value);
+    public void Set16(int at, int value) => XenoBinary.Set16(Record, at, value);
+    public void Set32(int at, int value) => XenoBinary.Set32(Record, at, value);
+    public void Set32(int at, uint value) => XenoBinary.Set32(Record, at, value);
 
     /// <summary>The combatant slot of a battle sprite: +a8 bits 30..31 and +ac bits 0..1 (high), as 800c1924 reads them.</summary>
     public int Slot { get => (int)(VmWord >> 30) | (int)(SpeedWord & 3) << 2; set { VmWord = (VmWord & 0x3fffffffu) | (uint)(value & 3) << 30; SpeedWord = (SpeedWord & ~3u) | (uint)(value >> 2) & 3; } }

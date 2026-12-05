@@ -43,8 +43,7 @@ public sealed partial class WorldMapShip
     private static void ExpectFlight(WorldMapProgram program)
     {
         if (_flightVerified) return;
-        foreach (var (address, code) in new (long, uint)[]
-        {
+        program.Expect("Yggdrasil flight",
             // 8008f6a8..8008f6e4: the launch height, message 0xb, phase 2, 800767d4 with [8009c888] / [8009d800].
             (0x8008f694, 0x2403_8000), (0x8008f69c, 0x3c03_ffe2), (0x8008f6ac, 0x2402_000b), (0x8008f6c0, 0x2402_0002), (0x8008f6c8, 0x8c84_c888), (0x8008f6d0, 0x8ca5_d800), (0x8008f6dc, 0x0c01_d9f5),
             // 80090fb4: roll targets +-0x60, turn rate +-0x10000 by 0x1200 / 0x1000, the roll step |roll - target| >> 4 (8 at rest).
@@ -62,9 +61,7 @@ public sealed partial class WorldMapShip
             // 80095cd4: floor ground - 0x20000 at most 0x20000, ceiling -0x280000.
             (0x80095e04, 0x3c03_fffe), (0x80095e0c, 0x3c02_0002), (0x80095e28, 0x3c05_ffd8),
             // 8008f72c: the landing sinks 0x8000 a frame; dust below -0x200000; 800767d4 with [8009c884] / [8009d3d0].
-            (0x8008f72c, 0x3403_8000), (0x8008f850, 0x3c02_ffe0), (0x8008f74c, 0x8c84_c884), (0x8008f754, 0x8ca5_d3d0), (0x8008f8b4, 0x2404_003d), (0x8008f8b8, 0x2404_003e),
-        })
-            if (program.Code(address) != code) throw new System.IO.InvalidDataException($"Unverified Yggdrasil flight: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+            (0x8008f72c, 0x3403_8000), (0x8008f850, 0x3c02_ffe0), (0x8008f74c, 0x8c84_c884), (0x8008f754, 0x8ca5_d3d0), (0x8008f8b4, 0x2404_003d), (0x8008f8b8, 0x2404_003e));
         _flightVerified = true;
     }
 

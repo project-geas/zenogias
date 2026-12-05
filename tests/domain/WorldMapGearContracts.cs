@@ -85,16 +85,22 @@ internal static class WorldMapGearContracts
         for (int slot = 0; slot < 3; slot++) { members[slot] = I(ids, slot); var member = new CharacterState(members[slot]); world.Roster.AddInactive(member); }
         world.Roster.SetActive(members);
         for (int slot = 0; slot < 3; slot++) { var member = world.PartyRecord(slot)!; world.AssignGear(member, member.Id); member.Mounted = mounted; }
+        var (travel, arrival, _) = LoadTravelAndArrival(world, c);
+        if (travel.EntryTravelMode(mounted) != c.GetProperty("travel_mode").GetInt32()) throw new Exception("The case's travel mode differs from the flags'.");
+        var owner = new WorldMapEncounters(map, false) { Arrival = arrival };
+        return (world, owner, arrival);
+    }
+
+    private static (WorldMapTravelState Travel, WorldMapArrivalPlace Arrival, JsonElement Place) LoadTravelAndArrival(XenoWorld world, JsonElement c)
+    {
         var words = c.GetProperty("words");
         for (int slot = 0; slot < 3; slot++) for (int part = 0; part < 3; part++) world.Variables.Write(WorldMapEncounters.GearWords + slot * 6 + part * 2, I(words[slot], part));
         var ygg = c.GetProperty("yggdrasil"); var travel = world.WorldMap;
         travel.Flags = (ushort)c.GetProperty("flags").GetInt32(); travel.YggdrasilX = (ushort)I(ygg, 0); travel.YggdrasilY = (ushort)I(ygg, 1); travel.YggdrasilZ = (ushort)I(ygg, 2); travel.YggdrasilHeading = (ushort)I(ygg, 3);
         var headings = c.GetProperty("gear_headings"); for (int slot = 0; slot < 3; slot++) travel.Saved[3 + slot] = (ushort)I(headings, slot);
         var place = c.GetProperty("place");
-        var arrival = new WorldMapArrivalPlace(I(place, 0), 0, I(place, 1), c.GetProperty("heading").GetInt32(), WorldMapArrivalSource.SavedPlace);
-        if (travel.EntryTravelMode(mounted) != c.GetProperty("travel_mode").GetInt32()) throw new Exception("The case's travel mode differs from the flags'.");
-        var owner = new WorldMapEncounters(map, false) { Arrival = arrival };
-        return (world, owner, arrival);
+        var arrival = new WorldMapArrivalPlace(I(place, 0), c.TryGetProperty("place_y", out var placeY) ? placeY.GetInt32() : 0, I(place, 1), c.GetProperty("heading").GetInt32(), WorldMapArrivalSource.SavedPlace);
+        return (travel, arrival, place);
     }
 
     /// <summary>A task's place, heading, phase (retail phase 0 runs phase 1's code in both tasks: tables 800707cc, 800708f4,
@@ -278,13 +284,7 @@ internal static class WorldMapGearContracts
             world.RecordCarried = new byte[XenoMemoryCard.RecordSize]; world.RecordCarried[at] = (byte)guestByte.GetInt32();
             if (world.CampaignByte(at) != guestByte.GetInt32()) throw new Exception("The guest's Gear byte is not the campaign's +0xa18.");
         }
-        var words = c.GetProperty("words");
-        for (int slot = 0; slot < 3; slot++) for (int part = 0; part < 3; part++) world.Variables.Write(WorldMapEncounters.GearWords + slot * 6 + part * 2, I(words[slot], part));
-        var ygg = c.GetProperty("yggdrasil"); var travel = world.WorldMap;
-        travel.Flags = (ushort)c.GetProperty("flags").GetInt32(); travel.YggdrasilX = (ushort)I(ygg, 0); travel.YggdrasilY = (ushort)I(ygg, 1); travel.YggdrasilZ = (ushort)I(ygg, 2); travel.YggdrasilHeading = (ushort)I(ygg, 3);
-        var headings = c.GetProperty("gear_headings"); for (int slot = 0; slot < 3; slot++) travel.Saved[3 + slot] = (ushort)I(headings, slot);
-        var place = c.GetProperty("place");
-        var arrival = new WorldMapArrivalPlace(I(place, 0), c.TryGetProperty("place_y", out var placeY) ? placeY.GetInt32() : 0, I(place, 1), c.GetProperty("heading").GetInt32(), WorldMapArrivalSource.SavedPlace);
+        var (travel, arrival, place) = LoadTravelAndArrival(world, c);
         // 80073300 at the entry: the saved place the members' inits read (+0x1820..+0x1824) is the arrival's here.
         // 8008a4e0..8008a514 (task 1's init, before tasks 2 and 3): its place and heading; on foot the place is the arrival's,
         // riding or aboard it is still the cleared origin.

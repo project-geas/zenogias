@@ -872,11 +872,10 @@ public sealed partial class BattlePlayback : IBattleEffectHost
         LoadedAbility = resource;
         // 800b7d54..800b7df8: the resource's kind, its part 1's first u16 &gt;&gt; 12 &amp; 3 (800594f0 holds the bank, retail
         // directory 0ch file 2a + 22h). 0 leaves the party as it is.
-        var bank = _abilityBank is { } loaded && _abilityBankNumber == resource ? loaded : BattleEffectBanks.Ability(_disc, resource);
-        _abilityBank = bank; _abilityBankNumber = resource;
-        var data = bank.Data; int part = BitConverter.ToInt32(data, 4);
+        var bank = LoadAbilityBank(resource);
+        var data = bank.Data; int part = XenoBinary.S32(data, 4);
         if (part < 0 || part + 2 > data.Length) throw new BattleEffectException($"800b7d54: ability resource {resource:x}'s part 1 at {part:#x} lies outside its {data.Length:#x} bytes.");
-        int kind = BitConverter.ToUInt16(data, part) >> 12 & 3;
+        int kind = XenoBinary.U16(data, part) >> 12 & 3;
         if (kind != 0) ClearParty(resource, kind, () => { LoadAbilityPictures?.Invoke(resource); ready(); });
         else { LoadAbilityPictures?.Invoke(resource); ready(); }
     }
@@ -886,13 +885,20 @@ public sealed partial class BattlePlayback : IBattleEffectHost
     /// (800c3e1c). A bank whose pictures lie in VRAM (8001ee68 of its frame table) runs its animation 800c3df0 as a child of
     /// the actor (80023b84), drawing from the ability's own frames; otherwise the bank becomes the actor's alternate set
     /// (+4c, 80021bf0) and the actor plays its animation 0 (800245d8 with -1).</summary>
+    private SpriteBank LoadAbilityBank(int resource)
+    {
+        if (_abilityBank is { } loaded && _abilityBankNumber == resource) return loaded;
+        _abilityBank = BattleEffectBanks.Ability(_disc, resource);
+        _abilityBankNumber = resource;
+        return _abilityBank;
+    }
+
     private bool Cast()
     {
         if (_abilityPartyKind != 0) _abilityPartyCastStarted = true; // the action enters the kind's state-8 wait
         var actor = Vm.Actor ?? throw new BattleEffectException("A cast (800c3628) without an actor (800c3e1c).");
         if (LoadedAbility < 0) throw new BattleEffectException($"{actor.Name} casts (sub 2f) but no ability resource is loaded (800b7c34).");
-        var bank = _abilityBank is { } loaded && _abilityBankNumber == LoadedAbility ? loaded : BattleEffectBanks.Ability(_disc, LoadedAbility);
-        _abilityBank = bank; _abilityBankNumber = LoadedAbility;
+        var bank = LoadAbilityBank(LoadedAbility);
         // 800b7f28 / 800b7f30: the ability resource is bound as frame set 8005a474 (80022224, which notes its module) and its
         // module loaded (800beb04). 800b7ed4..800b7f28: the record takes origin (380h, 100h) and CLUT (0, 1f4h).
         Vm.BoundSet = bank; Vm.NoteAttach(bank); Vm.LoadModule();
@@ -926,11 +932,11 @@ public sealed partial class BattlePlayback : IBattleEffectHost
         // 800c0fac (800c1000..800c1104): each part of the resource from 3 on that is neither "wds " nor "seds" is bound as
         // frame set 8005a474 (800c10b4, 80022224).
         var data = (_abilityBank ?? throw new BattleEffectException("800c0fac without a cast ability resource.")).Data;
-        int parts = BitConverter.ToInt32(data, 0);
+        int parts = XenoBinary.S32(data, 0);
         for (int part = 3; part < parts; part++)
         {
-            int at = BitConverter.ToInt32(data, 4 + 4 * part), end = part + 1 < parts ? BitConverter.ToInt32(data, 8 + 4 * part) : data.Length;
-            uint tag = BitConverter.ToUInt32(data, at);
+            int at = XenoBinary.S32(data, 4 + 4 * part), end = part + 1 < parts ? XenoBinary.S32(data, 8 + 4 * part) : data.Length;
+            uint tag = XenoBinary.U32(data, at);
             if (tag != 0x20736477 && tag != 0x73646573) Vm.BoundSet = new SpriteBank(data[at..end]);
         }
         if (!refused) { _bundleSet = RegisterAbilitySounds?.Invoke(LoadedAbility) ?? new object(); _bundleRegistered = true; }

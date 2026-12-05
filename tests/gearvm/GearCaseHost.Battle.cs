@@ -12,7 +12,6 @@ namespace Xeno.Tests.GearVm;
 internal sealed partial class GearCaseHost
 {
     private const uint Other = 0x80182000, OtherSkeleton = 0x80183000, Arena = 0x80184000;
-    private List<(uint Address, byte[] Data)>? _memory;
     private GearController? _other;
 
     private byte[]? Block(string key, uint address, int length, out int offset)
@@ -27,18 +26,14 @@ internal sealed partial class GearCaseHost
         }
         return found;
     }
-    private int Read(uint address, int length)
+    private int ReadFrom(string key, string what, uint address, int length)
     {
-        var data = Block("memory", address, length, out int at) ?? throw new GearProgramException($"case memory {address:x8} was not seeded");
+        var data = Block(key, address, length, out int at) ?? throw new GearProgramException($"case memory {address:x8} was not {what}");
         int value = 0; for (int b = 0; b < length; b++) value |= data[at + b] << (8 * b);
         return value;
     }
-    private int Written(uint address, int length)
-    {
-        var data = Block("recorded", address, length, out int at) ?? throw new GearProgramException($"case memory {address:x8} was not recorded");
-        int value = 0; for (int b = 0; b < length; b++) value |= data[at + b] << (8 * b);
-        return value;
-    }
+    private int Read(uint address, int length) => ReadFrom("memory", "seeded", address, length);
+    private int Written(uint address, int length) => ReadFrom("recorded", "recorded", address, length);
     private void Expect(string what, int mine, int retail) { if (mine != retail) throw new GearProgramException($"case: {what} {mine:x} != retail {retail:x}"); }
 
     public int Pending() => Read(0x80059464, 4) - (Read(0x800d2d68, 4) != 0 ? 1 : 0);

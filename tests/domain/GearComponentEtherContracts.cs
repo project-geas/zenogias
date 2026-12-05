@@ -66,5 +66,5 @@ internal static class GearComponentEtherContracts
         }
         Console.WriteLine($"GEAR_COMPONENT_ETHER_PASS checks={checks}");
     }
-    private static void Check(CommandResult result) { if (!result.Succeeded) throw new Exception(result.Error); }
+    private static void Check(CommandResult result) => ContractHelpers.Check(result);
 }

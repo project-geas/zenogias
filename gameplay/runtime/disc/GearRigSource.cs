@@ -61,7 +61,7 @@ public sealed class GearRigData
     }
 
     private static ushort U16(byte[] data, int at) => at >= 0 && at + 2 <= data.Length ? BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(at)) : throw new InvalidDataException($"Gear pose read at 0x{at:x} is outside its {data.Length} bytes.");
-    private static short S16(byte[] data, int at) => (short)U16(data, at);
+    internal static short S16(byte[] data, int at) => (short)U16(data, at);
 
     /// <summary>The base pose: pose 0, which must be complete and uncompressed (encoding 1, flags 0).</summary>
     public RigPoseSample BasePose()
@@ -230,8 +230,8 @@ public static class GearRigSource
         for (int index = 0; index < links.Count; index++)
         {
             short rx = 0, ry = 0, rz = 0, x = 0, y = 0, z = 0;
-            if (index < rotations) { rx = S(pose, cursor); ry = S(pose, cursor + 2); rz = S(pose, cursor + 4); cursor += 6; }
-            if (index < translations) { x = S(pose, cursor); y = S(pose, cursor + 2); z = S(pose, cursor + 4); cursor += 6; }
+            if (index < rotations) { rx = GearRigData.S16(pose, cursor); ry = GearRigData.S16(pose, cursor + 2); rz = GearRigData.S16(pose, cursor + 4); cursor += 6; }
+            if (index < translations) { x = GearRigData.S16(pose, cursor); y = GearRigData.S16(pose, cursor + 2); z = GearRigData.S16(pose, cursor + 4); cursor += 6; }
             var (block, parent) = links[index];
             if (parent >= links.Count || parent == index) throw new InvalidDataException($"Rig {resource} bone {index} has parent {parent}.");
             bones[index] = new(block, parent, rx, ry, rz, x, y, z);
@@ -354,6 +354,4 @@ public static class GearRigSource
         int control = BinaryPrimitives.ReadInt32LittleEndian(roster.AsSpan(8 + entry * 12)), model = BinaryPrimitives.ReadInt32LittleEndian(roster.AsSpan(12 + entry * 12));
         return Load(entry, roster[model..], roster[control..]);
     }
-
-    private static short S(byte[] data, int at) => at + 2 <= data.Length ? BinaryPrimitives.ReadInt16LittleEndian(data.AsSpan(at)) : throw new InvalidDataException($"Rig pose read at {at:#x} leaves its {data.Length} bytes.");
 }

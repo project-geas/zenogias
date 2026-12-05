@@ -13,7 +13,7 @@ namespace Xeno.Tests.GearVm;
 /// `rig R A [FRAMES]`: field rig R animation A, its pose per frame (bone rotations), for the presentation proof.</summary>
 internal static class DryRun
 {
-    private sealed class Host : IGearHost
+    internal class Host : IGearHost
     {
         public (int Triangle, int Height) Ground(int x, int y, int z, int hint) => (-1, y);
         public int Random() => 0x1234;

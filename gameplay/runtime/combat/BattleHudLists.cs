@@ -219,12 +219,19 @@ public sealed partial class BattleHudLists
     /// * (s &amp; 1) + 2 * k, same row).</summary>
     /// <param name="items">800d2ce0: the Item of each place (0 empty).</param>
     /// <param name="counts">800d2cb0: each place's count.</param>
+    private void WriteTwoDigits(int x, int row, int value, bool present, ReadOnlySpan<ushort> none)
+    {
+        _source.Vram.Write(x, row, 6, Rows, value / 10 != 0 ? _digits[value / 10].AsSpan(0, 6 * Rows) : none);
+        _source.Vram.Write(x + 2, row, 6, Rows, present ? _digits[value % 10].AsSpan(0, 6 * Rows) : none);
+    }
+
     public void Strips(ReadOnlySpan<int> items, ReadOnlySpan<int> counts)
     {
         if (items.Length != Places || counts.Length != Places) throw new ArgumentException("The battle's Item list has 48 places (800d2ce0, 800d2cb0).");
         var blank = new ushort[0x3c * Rows];
         _source.Vram.Write(DigitStripX, 0, 0x3c, Rows, blank);
         var strip = new ushort[0x1e * Rows];
+        var none = blank.AsSpan(0, 6 * Rows);
         for (int s = 0; s < 32; s++)
         {
             Array.Clear(strip);
@@ -232,14 +239,10 @@ public sealed partial class BattleHudLists
             if (items[s + 16] != 0) Render(System(ItemNamesBank, items[s + 16]), strip, 0x1b, 1);
             int column = s & 1, row = StripY + Rows * (s >> 1);
             _source.Vram.Write(NameStripX + 0x1e * column, row, 0x1e, Rows, strip);
-            ReadOnlySpan<ushort> Digit(int value) => _digits[value].AsSpan(0, 6 * Rows);
-            ReadOnlySpan<ushort> none = blank.AsSpan(0, 6 * Rows);
             int x = DigitStripX + 0x10 * column;
             if ((uint)counts[s] > 99 || (uint)counts[s + 16] > 99) throw new InvalidDataException("An Item count above 99 has no digits in the battle list.");
-            _source.Vram.Write(x, row, 6, Rows, counts[s] / 10 != 0 ? Digit(counts[s] / 10) : none);
-            _source.Vram.Write(x + 2, row, 6, Rows, items[s] != 0 ? Digit(counts[s] % 10) : none);
-            _source.Vram.Write(x + 4, row, 6, Rows, counts[s + 16] / 10 != 0 ? Digit(counts[s + 16] / 10) : none);
-            _source.Vram.Write(x + 6, row, 6, Rows, items[s + 16] != 0 ? Digit(counts[s + 16] % 10) : none);
+            WriteTwoDigits(x, row, counts[s], items[s] != 0, none);
+            WriteTwoDigits(x + 4, row, counts[s + 16], items[s + 16] != 0, none);
         }
     }
 
@@ -362,8 +365,7 @@ public sealed partial class BattleHudLists
             }
             if (column == 0) _source.Vram.Write(DigitStripX, row, 0x1b, 0x10, blank.AsSpan(0, 0x1b * 0x10));
             int x = DigitStripX + 0x10 * column;
-            _source.Vram.Write(x, row + 2, 6, Rows, cost / 10 != 0 ? _digits[cost / 10].AsSpan(0, 6 * Rows) : none);
-            _source.Vram.Write(x + 2, row + 2, 6, Rows, learned ? _digits[cost % 10].AsSpan(0, 6 * Rows) : none);
+            WriteTwoDigits(x, row + 2, cost, learned, none);
         }
         Points();
     }

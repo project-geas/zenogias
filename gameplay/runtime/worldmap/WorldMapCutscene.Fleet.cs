@@ -101,7 +101,7 @@ public static partial class WorldMapCutsceneRoutines
             Table(program, "director", 0x8006fc50, targets);
             int B(long address) => Signed(program, address, 9);
             void Send(long slot0, long message) => map.Message(B(slot0), B(message));
-            void Sound(long ori) => map.Call(SoundStart, Unsigned(program, ori, 0xd));
+            void Sound(long ori) => PlaySound(map, ori);
             if ((uint)slot.Phase >= 0x41) return 1;
             switch (slot.Phase)
             {
@@ -249,8 +249,7 @@ public static partial class WorldMapCutsceneRoutines
                 int place = slot.Word(0x50); long at = track + (place >> 12) * 8;
                 if (program.Half(at + 0x16) != -1)
                 {
-                    (int, int, int) Point(long address) => (program.Half(address), program.Half(address + 2), program.Half(address + 4));
-                    var eye = Spline(place & 0xfff, Point(at), Point(at + 8), Point(at + 0x10));
+                    var eye = SplineAt(program, track, place);
                     map.Camera[6] = 0; map.Camera[4] = 0; map.Up[2] = 0; map.Up[0] = 0; map.Up[1] = Signed(program, 0x8007cb60, 9);
                     map.Camera[0] = (short)(eye.X >> 16); map.Camera[2] = (short)-(short)(eye.Z >> 16); map.Camera[5] = (short)(map.Target[1] >> 12);
                     map.Camera[1] = (short)(eye.Y >> 16);

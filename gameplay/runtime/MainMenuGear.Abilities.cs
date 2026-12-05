@@ -68,11 +68,7 @@ public sealed class GearAbilitiesScreenState
         }
         _world=world;Member=member;Cursor=0;TargetMask=0;_phase=Phase.List;Sound=AbilitiesScreenSound.None;return true;
     }
-    private int Step(int slot,int direction)
-    {
-        do slot=(slot+direction+_party.Length)%_party.Length;while(!_gear[slot]);
-        return slot;
-    }
+    private int Step(int slot,int direction) => MainMenuState.StepGear(_gear,slot,direction);
     public bool Frame(int code)
     {
         Sound=AbilitiesScreenSound.None;
