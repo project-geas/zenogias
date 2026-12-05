@@ -1,7 +1,7 @@
 ZENOGIAS, THE INTERPRETER, AND THE SHARED WOL ENGINE
 Requirement recorded 2026-11-01; restated as an interpreter boundary 2026-11-28
 
-Zenogias repository: git@github.com:RakuenSoftware/zenogias.git
+Zenogias repository: git@github.com:project-geas/zenogias.git
 Engine SDK releases: https://github.com/RakuenSoftware/wol-engine-release/releases
 Zenogias never contains engine source; it vendors the published binary SDK.
 
