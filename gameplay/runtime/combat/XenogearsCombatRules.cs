@@ -950,10 +950,9 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
             // Retail result kind 2 (80095a78): 80097964(accuracy, group, mask), then 800995a0 always stores the
             // duration (5 when record flag 4000h is set, else the power byte). Without flag 4000h a selector that
             // did not apply publishes miss type 6.
-            var attacker=arguments.Attacker;var target=arguments.Target;
-            if(attacker==null || target==null || !ReferenceEquals(battle[attacker.Slot],attacker) || !ReferenceEquals(battle[target.Slot],target) || !attacker.Filled || !target.Filled)return new(false,"Invalid combat participant.");
+            if(!TryParticipants(battle,arguments,out var attacker,out var target))return new(false,"Invalid combat participant.");
             if(((arguments.AttackFlags&~0x4000)!=0 && arguments.AttackFlags is not (0x0101 or 0x8101)) || arguments.Group is < 0 or > 255 || arguments.Mask is < 0 or > 0xffff)return new(false,"Unconverted original status selector.");
-            foreach(ref var damage in battle.Damage.AsSpan()){damage.Type=-1;damage.Amount=0;}
+            ClearDamage(battle);
             bool applied=ApplyStatusSelector(world,battle,target,arguments.Accuracy,arguments.Group,arguments.Mask);
             bool fixedDuration=(arguments.AttackFlags&0x4000)!=0;
             var duration=executor.ExecuteChild(world,new CombatCommand(CombatOperation.StatusDuration,attacker,target,Group:arguments.Group,Mask:arguments.Mask,Duration:fixedDuration?5:arguments.Power&255,ModifierTarget:target));
@@ -965,9 +964,8 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
         {
             // Retail result kind 5 (80095bac). The recipient is always the entity record itself
             // (800c3e34), on foot or mounted, and the roll is always drawn.
-            var attacker=arguments.Attacker;var target=arguments.Target;
-            if(attacker==null || target==null || !ReferenceEquals(battle[attacker.Slot],attacker) || !ReferenceEquals(battle[target.Slot],target) || !attacker.Filled || !target.Filled)return new(false,"Invalid combat participant.");
-            foreach(ref var damage in battle.Damage.AsSpan()){damage.Type=-1;damage.Amount=0;}
+            if(!TryParticipants(battle,arguments,out _,out var target))return new(false,"Invalid combat participant.");
+            ClearDamage(battle);
             uint seed=world.NextSeed();
             if(arguments.Accuracy<(int)((seed>>16)&32767)%100){battle.Damage[target.Slot].Type=6;return CommandResult.Success;}
             var actor=target.Character;int mask=arguments.Mask;
@@ -980,9 +978,8 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
         }
         if(arguments.Operation is CombatOperation.Healing or CombatOperation.ResourceDamage or CombatOperation.Recovery or CombatOperation.GearRepair or CombatOperation.GearFrameRepair or CombatOperation.GearEtherRepair)
         {
-            var attacker=arguments.Attacker;var target=arguments.Target;
-            if(attacker==null || target==null || !ReferenceEquals(battle[attacker.Slot],attacker) || !ReferenceEquals(battle[target.Slot],target) || !attacker.Filled || !target.Filled)return new(false,"Invalid combat participant.");
-            foreach(ref var damage in battle.Damage.AsSpan()) {damage.Type=-1;damage.Amount=0;}
+            if(!TryParticipants(battle,arguments,out var attacker,out var target))return new(false,"Invalid combat participant.");
+            ClearDamage(battle);
             ref var packet=ref battle.Damage[target.Slot];var a=attacker.Character;var t=target.Character;
             if(arguments.Operation==CombatOperation.Recovery)
             {
@@ -1072,10 +1069,8 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
         {
             // Retail 8009e268 (Gear result kind 2): the target Gear's armour-loss byte +99h is cleared and no result is stored,
             // so no number is shown and ApplyDamage changes nothing.
-            var attacker = arguments.Attacker; var target = arguments.Target;
-            if (attacker == null || target == null || (uint)attacker.Slot >= BattleState.SlotCount || (uint)target.Slot >= BattleState.SlotCount || !ReferenceEquals(battle[attacker.Slot], attacker) || !ReferenceEquals(battle[target.Slot], target) || !attacker.Filled || !target.Filled)
-                return new(false, "Invalid combat participant.");
-            foreach (ref var damage in battle.Damage.AsSpan()) { damage.Type = -1; damage.Amount = 0; }
+            if (!TryParticipants(battle, arguments, out _, out var target)) return new(false, "Invalid combat participant.");
+            ClearDamage(battle);
             target.GearDefenceLoss = 0;
             return CommandResult.Success;
         }
@@ -1083,10 +1078,8 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
         {
             // Retail 8009e508 (Gear result kind 8): the target Gear's conditions +7ch &= f80bh and its pilot entity's command
             // word +7ah (800c3e34) &= ffdfh; like kind 2 it stores no result.
-            var attacker = arguments.Attacker; var target = arguments.Target;
-            if (attacker == null || target == null || (uint)attacker.Slot >= BattleState.SlotCount || (uint)target.Slot >= BattleState.SlotCount || !ReferenceEquals(battle[attacker.Slot], attacker) || !ReferenceEquals(battle[target.Slot], target) || !attacker.Filled || !target.Filled)
-                return new(false, "Invalid combat participant.");
-            foreach (ref var damage in battle.Damage.AsSpan()) { damage.Type = -1; damage.Amount = 0; }
+            if (!TryParticipants(battle, arguments, out _, out var target)) return new(false, "Invalid combat participant.");
+            ClearDamage(battle);
             target.Character.Gear.Status7c &= 0xf80b; target.Character.CommandsEnabled &= 0xffdf;
             return CommandResult.Success;
         }
@@ -1094,10 +1087,8 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
         {
             // Retail 8009e3c8 (Gear result kind 5): the target's attack level (entity +148h, 800c3d60) = 4 and its mode-4 turn
             // count (entity +162h) = 3; like kind 2 it stores no result.
-            var attacker = arguments.Attacker; var target = arguments.Target;
-            if (attacker == null || target == null || (uint)attacker.Slot >= BattleState.SlotCount || (uint)target.Slot >= BattleState.SlotCount || !ReferenceEquals(battle[attacker.Slot], attacker) || !ReferenceEquals(battle[target.Slot], target) || !attacker.Filled || !target.Filled)
-                return new(false, "Invalid combat participant.");
-            foreach (ref var damage in battle.Damage.AsSpan()) { damage.Type = -1; damage.Amount = 0; }
+            if (!TryParticipants(battle, arguments, out _, out var target)) return new(false, "Invalid combat participant.");
+            ClearDamage(battle);
             target.AttackLevel = 4; target.Mode4Turns = 3;
             return CommandResult.Success;
         }
@@ -1105,13 +1096,11 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
         if (arguments.Operation == CombatOperation.GearFuel) return ExecuteGearFuel(battle, arguments);
         if (arguments.Operation == CombatOperation.Physical)
         {
-            var attacker = arguments.Attacker; var target = arguments.Target;
-            if (attacker == null || target == null || (uint)attacker.Slot >= BattleState.SlotCount || (uint)target.Slot >= BattleState.SlotCount || !ReferenceEquals(battle[attacker.Slot], attacker) || !ReferenceEquals(battle[target.Slot], target) || !attacker.Filled || !target.Filled)
-                return new(false, "Invalid combat participant.");
+            if (!TryParticipants(battle, arguments, out var attacker, out var target)) return new(false, "Invalid combat participant.");
             int actorSlot = attacker.Slot, targetSlot = target.Slot;
             var a = attacker.Character; var t = target.Character;
             ref var packet = ref battle.Damage[targetSlot];
-            foreach (ref var result in battle.Damage.AsSpan()) { result.Type = -1; result.Amount = 0; }
+            ClearDamage(battle);
             if (attacker.Mounted) return ExecuteGearPhysical(world, battle, arguments, attacker, target);
             bool ether=(arguments.AttackFlags&0x100)!=0;
             if ((t.Status34 & (ether?0x4000:0x8000)) != 0) { packet.Type = 0; return CommandResult.Success; }
@@ -1179,9 +1168,7 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
         }
         if (arguments.Operation is CombatOperation.Drain or CombatOperation.PostAttack)
         {
-            var attacker = arguments.Attacker; var target = arguments.Target;
-            if (attacker == null || target == null || (uint)attacker.Slot >= BattleState.SlotCount || (uint)target.Slot >= BattleState.SlotCount || !ReferenceEquals(battle[attacker.Slot], attacker) || !ReferenceEquals(battle[target.Slot], target) || !attacker.Filled || !target.Filled)
-                return new(false, "Invalid combat participant.");
+            if (!TryParticipants(battle, arguments, out var attacker, out var target)) return new(false, "Invalid combat participant.");
             int actorSlot = attacker.Slot, targetSlot = target.Slot;
             var a = attacker.Character; var t = target.Character;
             ref var packet = ref battle.Damage[targetSlot];
@@ -1190,7 +1177,7 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
             uint seed = world.RandomSeed;
             if (arguments.Operation == CombatOperation.Drain)
             {
-                foreach (ref var result in battle.Damage.AsSpan()) { result.Type = -1; result.Amount = 0; }
+                ClearDamage(battle);
                 seed = world.NextSeed();
                 int roll = (int)((seed >> 16) & 32767) % 100, mode = arguments.StatSelector;
                 int accuracy = arguments.AccuracyMode == 0 ? a.SpecialAccuracy : arguments.Accuracy;
@@ -1560,5 +1547,20 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
             if (distance < best) { best = distance; selected = candidate; }
         }
         return selected;
+    }
+
+    private static bool TryParticipants(BattleState battle, CombatCommand arguments, out BattleParticipant attacker, out BattleParticipant target)
+    {
+        attacker = arguments.Attacker!;
+        target = arguments.Target!;
+        return attacker != null && target != null
+            && (uint)attacker.Slot < BattleState.SlotCount && (uint)target.Slot < BattleState.SlotCount
+            && ReferenceEquals(battle[attacker.Slot], attacker) && ReferenceEquals(battle[target.Slot], target)
+            && attacker.Filled && target.Filled;
+    }
+
+    private static void ClearDamage(BattleState battle)
+    {
+        foreach (ref var damage in battle.Damage.AsSpan()) { damage.Type = -1; damage.Amount = 0; }
     }
 }

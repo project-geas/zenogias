@@ -68,8 +68,7 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
     private readonly Dictionary<int, SpriteBank> _spriteBanks = new();
     private readonly Dictionary<int, SpriteBank> _partyBanks = new();
     private readonly Dictionary<(int Member, int ClutX, int ClutY, int Variant), (PortableCharacterBank Bank, Dictionary<string, RasterImage> Images)> _decodedSpriteBanks = new();
-    private readonly List<(int X, int Y, int W, int H)> _windowWrites = new();
-    private bool _windowWritesOverflow;
+    private readonly VramWriteTracker _windowWrites = new();
     private double _vblankAccum;
     private int _vblanks;
     private int _drawBuffer;
@@ -118,11 +117,7 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         _mount.Field.SetAffineTextures(320, 224);
         if (!_mount.Field.LoadField(doc, textures))
             throw new InvalidOperationException($"Failed to load portable field {fieldId}.");
-        _mount.Field.PresentationHz = FieldHz;
-        _mount.Field.SetColourDepth(5);
-        _mount.Field.PrepareEnvironment();
-        _mount.Field.MirrorView = XenoHandedness.MirrorView;
-        _mount.Field.SetAmbientLight(new Rgba32(255, 255, 255, 255), linearColor: false);
+        ConfigurePs1Stage(_mount.Field, FieldHz, cameraScriptMode: false);
 
         _vramPictures = new PortableVramPictures(_mount.Field, _sceneData.Textures);
         _walkmesh = new FieldWalkmesh(_archive.Walkmesh);
@@ -166,7 +161,7 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         {
             Vram = Vram,
         };
-        Vram.Written += OnVramWrittenForWindows;
+        Vram.Written += _windowWrites.Record;
 
         _sound?.EnterField();
 
@@ -188,20 +183,7 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         _mount.Field.CommitPresentationFrame();
     }
 
-    private string ResolveCharacterName(int slot)
-    {
-        if ((uint)slot < NameTable.Slots && _world.Names.Entered(slot) is { Length: > 0 } entered)
-            return entered;
-        if ((uint)slot < (uint)_kernelNames.Length && !string.IsNullOrEmpty(_kernelNames[slot]))
-            return _kernelNames[slot];
-        return $"CHAR{slot}";
-    }
-
-    private void OnVramWrittenForWindows(int x, int y, int width, int height)
-    {
-        if (_windowWrites.Count < 64) _windowWrites.Add((x, y, width, height));
-        else _windowWritesOverflow = true;
-    }
+    private string ResolveCharacterName(int slot) => _world.Names.ResolveCharacter(slot, _kernelNames);
 
     public void SetVisible(bool visible)
     {
@@ -363,13 +345,7 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         foreach (var (x, y, width, height, words) in _windowFrame.Uploads)
             Vram.Write(x, y, width, height, words);
 
-        if (_windowWritesOverflow)
-            _windowPresenter.Invalidate();
-        else
-            foreach (var (x, y, w, h) in _windowWrites)
-                _windowPresenter.Invalidate(x, y, w, h);
-        _windowWrites.Clear();
-        _windowWritesOverflow = false;
+        _windowWrites.Flush(_windowPresenter);
         _windowPresenter.Present(_windowFrame.Drawn());
     }
 
@@ -401,6 +377,16 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         }
     }
 
+    internal static void ConfigurePs1Stage(IPortableFieldPresentation field, float presentationHz, bool cameraScriptMode, bool whiteAmbient = true)
+    {
+        field.PresentationHz = presentationHz;
+        field.SetColourDepth(5);
+        field.PrepareEnvironment();
+        field.MirrorView = XenoHandedness.MirrorView;
+        if (whiteAmbient) field.SetAmbientLight(new Rgba32(255, 255, 255, 255), linearColor: false);
+        if (cameraScriptMode) field.CameraScriptMode = true;
+    }
+
     private static Vector3 ToScene(Fixed3 p) => new(p.X / (64f * 65536f), -p.Y / (64f * 65536f), p.Z / (64f * 65536f));
     private static string Id(int actor) => actor.ToString(CultureInfo.InvariantCulture);
 
@@ -409,7 +395,7 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         if (_disposed) return;
         _disposed = true;
         _movieScreen?.Stop();
-        Vram.Written -= OnVramWrittenForWindows;
+        Vram.Written -= _windowWrites.Record;
         _windowPresenter.Dispose();
         _vramPictures.Dispose();
         _screenPicture.Dispose();

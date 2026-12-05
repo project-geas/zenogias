@@ -75,3 +75,36 @@ public interface IBattleEventHost
     /// <summary>8009c0e0(0).</summary>
     void BattleRoutine9c0e0();
 }
+
+/// <summary>Default no-op <see cref="IBattleEventHost"/> forwarding each call through <see cref="Note"/> for hosts and tests that override a subset.</summary>
+public abstract class BattleEventHostBase : IBattleEventHost
+{
+    protected virtual void Note(string name) { }
+    public virtual bool Dialogue(int actor, int message, int portrait, int flags) { Note("Dialogue"); return true; }
+    public virtual void Fader(int frames, int mode, int red, int green, int blue) => Note("Fader");
+    public virtual void GearAction(int gear, int targetMask, int action) => Note("GearAction");
+    public virtual void GearActionRetire() => Note("GearActionRetire");
+    public virtual void GearAnimation(int gear, int targetMask, int animation) => Note("GearAnimation");
+    public virtual void ReturnDestination(int field, int yaw, int entry, int mode) => Note("ReturnDestination");
+    public virtual void Movie(int mode, int file, int fade, int frames) => Note("Movie");
+    public virtual void SceneShake(int x, int y, int z, int ticks) => Note("SceneShake");
+    public virtual void Choreography(int handle, int clip) => Note("Choreography");
+    public virtual (int Resource, int Handle) BindChoreography(int participant, int asset) { Note("BindChoreography"); return (asset, participant); }
+    public virtual void RemoveChoreography(int handle, int resource) => Note("RemoveChoreography");
+    public virtual void ResetCamera() => Note("ResetCamera");
+    public virtual void MusicFade(int volume, int ticks) => Note("MusicFade");
+    public virtual void Sound(bool resident, int sound, int volume, int pan) => Note("Sound");
+    public virtual void SoundVolume(bool resident, int sound, int volume) => Note("SoundVolume");
+    public virtual bool Mount() { Note("Mount"); return true; }
+    public virtual void SpriteAnimation(int participant, int animation) => Note("SpriteAnimation");
+    public virtual void SpriteAnimationRestart(int participant) => Note("SpriteAnimationRestart");
+    public virtual void SpritePlaybackReset(int participant) => Note("SpritePlaybackReset");
+    public virtual void SpriteTravel(int participant, int x, int y, int z, bool turn) => Note("SpriteTravel");
+    public virtual void PrepareScriptedDamage(int target, int damageType) => Note("PrepareScriptedDamage");
+    public virtual void SpriteAttack(int attacker, int target, int animation) => Note("SpriteAttack");
+    public virtual void AbilityCast(int caster, int target, int ability) => Note("AbilityCast");
+    public virtual void PartyStatus(bool open) => Note("PartyStatus");
+    public virtual void ClearSpriteHighlights() => Note("ClearSpriteHighlights");
+    public virtual void Voice(int set, int clip) => Note("Voice");
+    public virtual void BattleRoutine9c0e0() => Note("BattleRoutine9c0e0");
+}

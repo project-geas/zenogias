@@ -31,17 +31,12 @@ public static class MenuShopQuestionScreen
     /// </summary>
     public static void Draw(MenuProgram program, XenoFont font, int message, bool yes, uint? total, int selection, MenuOrderTable table)
     {
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
-        Add(MenuFileScreen.SmallCursor(program, yes ? 2 : 3, CursorX, CursorY));
+        table.AddElement(MenuFileScreen.SmallCursor(program, yes ? 2 : 3, CursorX, CursorY));
         // 801cb384: lines message + 0..2 placed at (50h, 50h + 10h*line) by 801c6e90, sampled as 801d2f4c's.
-        MenuFileScreen.MessageLines(program, font, message, Add, 0x50, 0x50);
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        if (total is uint figure)
-        {
-            Span<int> digits = stackalloc int[MainMenuPanel.NumberDigits]; MainMenuPanel.Number(figure, digits);
-            for (int i = 0; i < digits.Length; i++) if (digits[i] != MainMenuPanel.Blank) program.Glyphs.Emit(Add, digits[i], 0x6b + 8 * i, 0x54);
-        }
-        MenuMainScreen.Arc(program, selection, packet => Add(MenuArcs.Faded(packet, 0x20)), 3, MenuShopScreen.ArcTable);
+        MenuFileScreen.MessageLines(program, font, message, table.AddElement, 0x50, 0x50);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        if (total is uint figure) MenuCharacterPage.Figure(program, figure, 0, MainMenuPanel.NumberDigits, 0x6b, 0x54, true, table.AddElement);
+        MenuMainScreen.Arc(program, selection, packet => table.AddElement(MenuArcs.Faded(packet, 0x20)), 3, MenuShopScreen.ArcTable);
         MenuWindows.Link(program, table, [Window]);
         MenuMainScreen.Backdrop(table);
     }
@@ -53,14 +48,13 @@ public static class MenuShopQuestionScreen
     /// </summary>
     public static void Equipped(MenuProgram program, XenoFont font, int[] shown, int cursor, MenuOrderTable table)
     {
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
-        MenuFileScreen.MessageLines(program, font, ChooseMember, Add, 0x50, 0x50);
-        Add(MenuPacket.DrawMode(5, false, false, 0));
+        MenuFileScreen.MessageLines(program, font, ChooseMember, table.AddElement, 0x50, 0x50);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
         var wearers = new MenuShopWearer[shown.Length];
         for (int i = 0; i < shown.Length; i++) wearers[i] = new(shown[i], i == cursor, false, 0, false, 0, false);
-        MenuShopBuyScreen.Frames(program, wearers, Add);
-        MenuShopBuyScreen.Portraits(program, wearers, Add);
-        MenuMainScreen.Arc(program, MenuShopScreen.Sell, packet => Add(MenuArcs.Faded(packet, 0x20)), 3, MenuShopScreen.ArcTable);
+        MenuShopBuyScreen.Frames(program, wearers, table.AddElement);
+        MenuShopBuyScreen.Portraits(program, wearers, table.AddElement);
+        MenuMainScreen.Arc(program, MenuShopScreen.Sell, packet => table.AddElement(MenuArcs.Faded(packet, 0x20)), 3, MenuShopScreen.ArcTable);
         MenuWindows.Link(program, table, [Window]);
         MenuMainScreen.Backdrop(table);
     }

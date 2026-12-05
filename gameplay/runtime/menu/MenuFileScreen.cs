@@ -77,7 +77,6 @@ public static class MenuFileScreen
 
     private static void Frame(MenuProgram program, MenuFileView view, MenuOrderTable table, XenoFont? font, Pieces pieces)
     {
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
         var save = view.Save;
         // A save's message (801d2f4c): the window grows (801d3b00) for its first frames, the text then shows, and the question's
         // cursor once its loop (801caa38) runs.
@@ -87,37 +86,37 @@ public static class MenuFileScreen
         var windowCalls = save != null ? (calls < opened ? calls : 0) : pieces.WindowCalls;
         bool text = save == null ? message >= 0 : message >= 0 && calls > opened;
         // 801d11f0: the message window's three text records (801d2f4c).
-        if (text) MessageLines(program, font ?? throw new ArgumentNullException(nameof(font)), message, Add);
+        if (text) MessageLines(program, font ?? throw new ArgumentNullException(nameof(font)), message, table.AddElement);
         // 801ce3c8: the small cursors while [33ch]+2fh is set (801d22f4(0) at Save, cleared by Yes, 801cc1a4).
         // The Yes's frame (801cc1a4 cleared +2fh's question cursor; the block cursor and the chosen card's orb stay a frame).
         bool choosing = save is { Stage: FileSaveStage.Blocks or FileSaveStage.Question } or { Stage: FileSaveStage.Writing, WritingShown: 0 };
         if (choosing)
         {
-            Add(BlockCursor(program, FileSaveChoice.Block(save.Position)));
-            if (save!.Stage == FileSaveStage.Question && save.MessageOpen) Add(SmallCursor(program, save.Yes ? 2 : 3));
+            table.AddElement(BlockCursor(program, FileSaveChoice.Block(save!.Position)));
+            if (save!.Stage == FileSaveStage.Question && save.MessageOpen) table.AddElement(SmallCursor(program, save.Yes ? 2 : 3));
         }
         // 801ce338: the cursor's draw mode; the File cursor itself only before an option is chosen (801d22c4 clears +4).
-        if (save == null && pieces.Cursor) MenuMainScreen.Cursor(program, 7 + view.OptionCursor, Add);
-        else Add(MenuPacket.DrawMode(5, false, false, 0));
+        if (save == null && pieces.Cursor) MenuMainScreen.Cursor(program, 7 + view.OptionCursor, table.AddElement);
+        else table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
         // 801d01d0: the cards element, through the screen matrix while the entry's zoom runs.
-        var cards = pieces.Matrix?.Through(Add) ?? Add;
+        var cards = pieces.Matrix?.Through(table.AddElement) ?? table.AddElement;
         if (save != null) Highlight(program, save, view.Highlight, cards);
         for (int card = 0; card < 2; card++) Icons(view, card, cards, program);
         BlockOutlines(program, pieces.Cards, cards, save);
         if (pieces.Labels) CardLabels(program, pieces.Cards, cards, choosing ? FileSaveChoice.Block(save!.Position) / BlocksPerCard : -1);
         if (save is { Stage: FileSaveStage.Writing or FileSaveStage.Finished } && save.WritingFill >= 0)
             Progress(program, save.Stage == FileSaveStage.Finished, cards, save.WritingFill, Accessing(view.Ticks));
-        if (pieces.Top is { } top) MenuEntry.Panels(program, top, Add);
-        MenuEntry.Money(program, pieces.Top, Add);
-        if (pieces.PlayTime) MenuMainScreen.PlayTime(program, pieces.PlayTicks, Add);
+        if (pieces.Top is { } top) MenuEntry.Panels(program, top, table.AddElement);
+        MenuEntry.Money(program, pieces.Top, table.AddElement);
+        if (pieces.PlayTime) MenuMainScreen.PlayTime(program, pieces.PlayTicks, table.AddElement);
         var windows = new System.Collections.Generic.List<MenuWindow>();
         if (pieces.Top is { Gold: true }) windows.Add(MenuMainScreen.Windows[0]);
         if (pieces.PlayTime) windows.Add(MenuMainScreen.Windows[1]);
         if (message >= 0 || windowCalls > 0)
             windows.Add(windowCalls > 0 && windowCalls < opened ? MenuWindows.Grown(MessageWindow, windowCalls) : MessageWindow);
         MenuWindows.Link(program, table, windows, pieces.Matrix);
-        MenuArcs.Dimmed(program, view.MainCursor, Add);
-        pieces.Options(Add);
+        MenuArcs.Dimmed(program, view.MainCursor, table.AddElement);
+        pieces.Options(table.AddElement);
         MenuMainScreen.Backdrop(table);
     }
 
@@ -179,13 +178,12 @@ public static class MenuFileScreen
     /// <summary>801da038's frame: the top level with the arc dimmed (the File cursor's draw mode only).</summary>
     private static void TopFrame(MenuProgram program, MainMenuView main, MenuOrderTable table)
     {
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        MenuEntry.Panels(program, new MenuEntry.Top(main, 0, true, true), Add);
-        MenuMainScreen.Money(program, main.Gold, Add);
-        MenuMainScreen.PlayTime(program, main.PlayTicks, Add);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        MenuEntry.Panels(program, new MenuEntry.Top(main, 0, true, true), table.AddElement);
+        MenuMainScreen.Money(program, main.Gold, table.AddElement);
+        MenuMainScreen.PlayTime(program, main.PlayTicks, table.AddElement);
         MenuWindows.Link(program, table, MenuMainScreen.Windows);
-        MenuArcs.Dimmed(program, main.Cursor, Add);
+        MenuArcs.Dimmed(program, main.Cursor, table.AddElement);
         MenuMainScreen.Backdrop(table);
     }
 
@@ -233,7 +231,7 @@ public static class MenuFileScreen
         var words = (uint[])SmallCursor(program, 0).Words.Clone();
         var (x, y) = BlockOrigin(program, block);
         (int X, int Y)[] corners = [(x + 8, y - 6), (x + 0x18, y - 6), (x + 8, y + 0xa), (x + 0x18, y + 0xa)];
-        for (int i = 0; i < 4; i++) words[1 + 2 * i] = (uint)(ushort)corners[i].X | (uint)(ushort)corners[i].Y << 16;
+        for (int i = 0; i < 4; i++) words[1 + 2 * i] = PsxMath.PackPoint(corners[i].X, corners[i].Y);
         return new MenuPacket(words);
     }
 

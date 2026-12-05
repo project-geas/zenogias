@@ -145,4 +145,18 @@ public sealed class MainMenuState
         if(RequestMode==0)RememberedCursor=Cursor;
         Campaign=null;
     }
+
+    /// <summary>801d9704 with its third argument clear: the next or previous listed party slot, wrapping.</summary>
+    internal static int StepParty(int[] party,int slot,int direction)
+    {
+        do slot=(slot+direction+party.Length)%party.Length;while(party[slot]<0);
+        return slot;
+    }
+
+    /// <summary>801d9704 with its third argument set: the next or previous slot whose member has a Gear, wrapping.</summary>
+    internal static int StepGear(bool[] gear,int slot,int direction)
+    {
+        do slot=(slot+direction+gear.Length)%gear.Length;while(!gear[slot]);
+        return slot;
+    }
 }

@@ -219,51 +219,55 @@ internal static class TurnKindContracts
             if (module == 3 && !(item.GetProperty("heap").GetInt64() <= 0x800c3a68)) throw new Exception("The world map's heap does not start below the field bank.");
         }
         if (modules != 3) throw new Exception("The module clear cases are missing.");
-        int gearRows = 0, gearMoves = 0;
-        foreach (var item in root.GetProperty("gear_rows").EnumerateArray())
+        static (XenoWorld World, BattleState Battle, JsonElement Rows) LoadRowCase(JsonElement item, bool gear)
         {
-            int index = gearRows++, slot = item.GetProperty("slot").GetInt32(), target = item.GetProperty("target").GetInt32();
             var world = NewWorld(); foreach (var member in world.Roster.Active) member.Gear.Id = 0; var battle = world.BeginBattle();
             var rows = item.GetProperty("rows"); var members = item.GetProperty("members"); var mounted = item.GetProperty("mounted"); var spots = item.GetProperty("spots");
             for (int n = 3; n < 11; n++) battle[n].SetEnemy(new CharacterState(n));
             for (int n = 0; n < 11; n++) { battle[n].SetBody(mounted[n].GetInt32() != 0); battle[n].Row = rows[n].GetInt32(); battle[n].Member = members[n].GetInt32(); }
             for (int n = 0; n < 32; n++) battle.Formations[n] = new() { Count = item.GetProperty("counts")[n].GetInt32(), MemberMask = item.GetProperty("masks")[n].GetInt32() };
-            for (int n = 0; n < 8; n++) { battle.GearPositions[n, 0] = new(spots[n][0].GetInt32() / 64f, 0, spots[n][1].GetInt32() / 64f); battle.GearPositions[n, 1] = new(spots[n][2].GetInt32() / 64f, 0, spots[n][3].GetInt32() / 64f); }
-            var home = battle[slot].Home;
-            var moved = battle.MoveGearRow(slot, target); if (!moved.Succeeded) throw new Exception($"Gear row case {index}: {moved.Error}");
-            var after = item.GetProperty("after");
-            void Same(string name, long port, long retail) { if (port != retail) throw new Exception($"Gear row case {index} (slot {slot} -> {target}): {name} {port:x}, retail {retail:x}."); }
+            if (gear)
+                for (int n = 0; n < 8; n++) { battle.GearPositions[n, 0] = new(spots[n][0].GetInt32() / 64f, 0, spots[n][1].GetInt32() / 64f); battle.GearPositions[n, 1] = new(spots[n][2].GetInt32() / 64f, 0, spots[n][3].GetInt32() / 64f); }
+            else
+            {
+                battle.RowPositions = new System.Numerics.Vector3[8][];
+                for (int n = 0; n < 8; n++) { battle.RowPositions[n] = new System.Numerics.Vector3[8]; for (int k = 0; k < 8; k++) battle.RowPositions[n][k] = new(spots[n][2 * k].GetInt32() / 64f, 0, spots[n][2 * k + 1].GetInt32() / 64f); }
+            }
+            return (world, battle, rows);
+        }
+        static void VerifyRowCase(string kind, int index, int slot, int target, BattleState battle, JsonElement after, bool checkHome)
+        {
+            void Same(string name, long port, long retail) { if (port != retail) throw new Exception($"{kind} row case {index} (slot {slot} -> {target}): {name} {port:x}, retail {retail:x}."); }
             for (int n = 0; n < 11; n++) { Same($"800c3eb4 slot {n}", battle[n].Row, after.GetProperty("rows")[n].GetInt32()); Same($"800c3eb5 slot {n}", battle[n].Member, after.GetProperty("members")[n].GetInt32()); }
             for (int n = 0; n < 32; n++) { Same($"800d301c row {n}", battle.Formations[n].Count, after.GetProperty("counts")[n].GetInt32()); Same($"800d301d row {n}", battle.Formations[n].MemberMask, after.GetProperty("masks")[n].GetInt32()); }
-            if (battle[slot].Home != home)
+            if (checkHome)
             {
-                Same("800c3ebe", (long)Math.Round(battle[slot].Home.X * 64), after.GetProperty("home")[0].GetInt32()); Same("800c3ec0", (long)Math.Round(battle[slot].Home.Z * 64), after.GetProperty("home")[1].GetInt32());
-                gearMoves++;
+                Same("800c3ebe", (long)Math.Round(battle[slot].Home.X * 64), after.GetProperty("home")[0].GetInt32());
+                Same("800c3ec0", (long)Math.Round(battle[slot].Home.Z * 64), after.GetProperty("home")[1].GetInt32());
             }
+        }
+        int gearRows = 0, gearMoves = 0;
+        foreach (var item in root.GetProperty("gear_rows").EnumerateArray())
+        {
+            int index = gearRows++, slot = item.GetProperty("slot").GetInt32(), target = item.GetProperty("target").GetInt32();
+            var (world, battle, _) = LoadRowCase(item, gear: true);
+            var home = battle[slot].Home;
+            var moved = battle.MoveGearRow(slot, target); if (!moved.Succeeded) throw new Exception($"Gear row case {index}: {moved.Error}");
+            bool movedHome = battle[slot].Home != home;
+            VerifyRowCase("Gear", index, slot, target, battle, item.GetProperty("after"), movedHome);
+            if (movedHome) gearMoves++;
             world.EndBattle();
         }
         int footRows = 0, footMoves = 0, footToGear = 0;
         foreach (var item in root.GetProperty("foot_rows").EnumerateArray())
         {
             int index = footRows++, slot = item.GetProperty("slot").GetInt32(), target = item.GetProperty("target").GetInt32();
-            var world = NewWorld(); foreach (var member in world.Roster.Active) member.Gear.Id = 0; var battle = world.BeginBattle();
-            var rows = item.GetProperty("rows"); var members = item.GetProperty("members"); var mounted = item.GetProperty("mounted"); var spots = item.GetProperty("spots");
-            for (int n = 3; n < 11; n++) battle[n].SetEnemy(new CharacterState(n));
-            for (int n = 0; n < 11; n++) { battle[n].SetBody(mounted[n].GetInt32() != 0); battle[n].Row = rows[n].GetInt32(); battle[n].Member = members[n].GetInt32(); }
-            for (int n = 0; n < 32; n++) battle.Formations[n] = new() { Count = item.GetProperty("counts")[n].GetInt32(), MemberMask = item.GetProperty("masks")[n].GetInt32() };
-            battle.RowPositions = new System.Numerics.Vector3[8][];
-            for (int n = 0; n < 8; n++) { battle.RowPositions[n] = new System.Numerics.Vector3[8]; for (int k = 0; k < 8; k++) battle.RowPositions[n][k] = new(spots[n][2 * k].GetInt32() / 64f, 0, spots[n][2 * k + 1].GetInt32() / 64f); }
-            var home = battle[slot].Home; bool toGear = battle[target].Mounted;
+            var (world, battle, rows) = LoadRowCase(item, gear: false);
+            bool toGear = battle[target].Mounted;
             var moved = battle.MoveRow(slot, target); if (!moved.Succeeded) throw new Exception($"Foot row case {index}: {moved.Error}");
-            var after = item.GetProperty("after");
-            void Same(string name, long port, long retail) { if (port != retail) throw new Exception($"Foot row case {index} (slot {slot} -> {target}): {name} {port:x}, retail {retail:x}."); }
-            for (int n = 0; n < 11; n++) { Same($"800c3eb4 slot {n}", battle[n].Row, after.GetProperty("rows")[n].GetInt32()); Same($"800c3eb5 slot {n}", battle[n].Member, after.GetProperty("members")[n].GetInt32()); }
-            for (int n = 0; n < 32; n++) { Same($"800d301c row {n}", battle.Formations[n].Count, after.GetProperty("counts")[n].GetInt32()); Same($"800d301d row {n}", battle.Formations[n].MemberMask, after.GetProperty("masks")[n].GetInt32()); }
-            if (battle[slot].Row != rows[slot].GetInt32())
-            {
-                Same("800c3ebe", (long)Math.Round(battle[slot].Home.X * 64), after.GetProperty("home")[0].GetInt32()); Same("800c3ec0", (long)Math.Round(battle[slot].Home.Z * 64), after.GetProperty("home")[1].GetInt32());
-                footMoves++; if (toGear) footToGear++;
-            }
+            bool changedRow = battle[slot].Row != rows[slot].GetInt32();
+            VerifyRowCase("Foot", index, slot, target, battle, item.GetProperty("after"), changedRow);
+            if (changedRow) { footMoves++; if (toGear) footToGear++; }
             world.EndBattle();
         }
         int approaches = 0, approachToGear = 0;

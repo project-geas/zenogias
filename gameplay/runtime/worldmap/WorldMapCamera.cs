@@ -44,8 +44,7 @@ public sealed class WorldMapCamera
     private static void Expect(WorldMapProgram program)
     {
         if (_verified) return;
-        foreach (var (address, code) in new (long, uint)[]
-        {
+        program.Expect("playable camera",
             // 80091430: the place from 8009d55c, roll 0, yaw = 8009d52c, travel modes 6..7 state 3.
             (0x80091444, 0x24a5d55c), (0x80091470, 0x9442d52c), (0x80091480, 0xa420bd3c), (0x800914c4, 0xa4c20020),
             // 800914d0: the message and state tables, L1/R1 (8009cd4c >> 2 & 3), the turn of 0x200 at 0x40, the lag shifts.
@@ -61,9 +60,7 @@ public sealed class WorldMapCamera
             (0x8009208c, 0x8cc6bcdc), (0x800920d0, 0x2463fe80), (0x800920dc, 0x24420180), (0x80092118, 0x0c024d98), (0x80092140, 0x3c080008),
             (0x80092184, 0x24420050), (0x800921c8, 0x8422b234), (0x800921e8, 0x28420041),
             // 80071a58: form 0 draws with 80097440 of 8009bd40.
-            (0x80071a5c, 0x8c42d144), (0x80071a78, 0x0c025d10),
-        })
-            if (program.Code(address) != code) throw new System.IO.InvalidDataException($"Unverified playable camera: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+            (0x80071a5c, 0x8c42d144), (0x80071a78, 0x0c025d10));
         _verified = true;
     }
 

@@ -9,7 +9,7 @@ namespace Xeno.Tests.Domain;
 /// <summary>The native File entry against the original loop (tests/validate_menu_file.py).</summary>
 internal static class MainMenuFileContracts
 {
-    private static void Require(bool condition,string message) { if(!condition)throw new Exception(message); }
+    private static void Require(bool condition,string message) => ContractHelpers.Require(condition,message);
     public static void Run(string file)
     {
         using var fixture=JsonDocument.Parse(File.ReadAllText(file));int sessions=0,frames=0,chosen=0;

@@ -12,6 +12,7 @@
   </PropertyGroup>
   <Import Project="../BattleRuntime.props" />
   <ItemGroup>
+    <Compile Include="../ArchitectureRuleRunner.cs" />
     <Compile Include="*.cs" />
   </ItemGroup>
   <!-- The architecture rules fail the build when interpreter code conditions on battle, formation, enemy or actor numbers. -->

@@ -15,7 +15,7 @@ internal static class EncounterCases
 {
     public static int Run(string path, string disc1) => ActorCases.Run(path, disc1, "encounter", Setup, Compare);
 
-    private static int[] Ints(JsonElement element) => element.EnumerateArray().Select(e => e.GetInt32()).ToArray();
+    internal static int[] Ints(JsonElement element) => element.EnumerateArray().Select(e => e.GetInt32()).ToArray();
 
     private static void Setup(JsonElement item, UnboundFieldHost host)
     {

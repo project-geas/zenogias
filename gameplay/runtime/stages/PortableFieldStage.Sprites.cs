@@ -176,23 +176,8 @@ public sealed partial class PortableFieldStage
         _spritesDrew.Clear();
     }
 
-    private sealed class SpriteObjects(PortableFieldStage host) : IBattleEffectHost
+    private sealed class SpriteObjects(PortableFieldStage host) : BattleEffectHostBase(host._world.NextRandom)
     {
-        public int Random() => host._world.NextRandom();
-        public int ActionResult(BattleEffectTask task) => 0;
-        public bool ComboActive => false;
-        public void Drew(BattleEffectTask task) { if (host._spriteActors.TryGetValue(task, out int actor)) host._spritesDrew.Add(actor); }
-        public void Sound(BattleEffectTask task, object soundSet, int sound, uint routine) { }
-        public void StopSound(BattleEffectTask task, object soundSet, int sound) { }
-        public void Fade(int mode, int red, int green, int blue, int duration) { }
-        public void Shake(int x, int y, int z, int duration) { }
-        public void GearAnimation(int slot, int sourceMask, int animation) { }
-        public void FrameCamera(int mask) { }
-        public (int X, int Z) Home(int slot) => (0, 0);
-        public int Character(int slot) => 0;
-        public void HitCue(BattleEffectTask task) { }
-        public BattleEffectTask? SlotSprite(int slot) => null;
-        public void Spawned(BattleEffectTask child) { }
-        public void Released(BattleEffectTask task) { }
+        public override void Drew(BattleEffectTask task) { if (host._spriteActors.TryGetValue(task, out int actor)) host._spritesDrew.Add(actor); }
     }
 }

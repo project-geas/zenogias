@@ -32,11 +32,9 @@ public sealed class BattlingCamera
     /// <para>staleY is the word the wall routine reads from its own frame without writing it (see
     /// BattlingTerrain.WallSlide); here it is whatever the preceding fight update left on the stack.</para>
     /// </summary>
-    public void Update(in BattlingVector first, in BattlingVector second, BattlingTerrain terrain, BattlingArctangent arctangent, int staleY)
+    private (int Bearing, int Reach, int Lift) AimBetween(in BattlingVector first, in BattlingVector second, BattlingArctangent arctangent)
     {
-        if (Divisor==0) throw new InvalidOperationException("The camera easing divisor is zero.");
         int bearing=arctangent.Atan2(unchecked(first.X-second.X),unchecked(first.Z-second.Z));
-        Bearing=bearing; DistanceXZ=BattlingMath.DistanceXZ(in first,in second);
         int distance=BattlingMath.Distance(in first,in second);
         Reference.X=Half(unchecked(first.X+second.X));
         Reference.Y=unchecked(Half(unchecked(first.Y+second.Y))-0xa0);
@@ -46,7 +44,16 @@ public sealed class BattlingCamera
         var far=new BattlingVector(Offset(Reference.X,BattlingMath.Sin(bearing+0x400),reach)-Eye.X,0,Offset(Reference.Z,BattlingMath.Cos(bearing+0x400),reach)-Eye.Z);
         if (BattlingMath.LengthXZ(in far)<BattlingMath.LengthXZ(in near)) { Side=0x400; Mirrored=false; }
         else { Side=-0x400; Mirrored=true; }
-        int lift=distance/4; if (lift>0x300) lift=0x300;
+        int lift=Math.Min(distance/4,0x300);
+        return (bearing,reach,lift);
+    }
+
+    public void Update(in BattlingVector first, in BattlingVector second, BattlingTerrain terrain, BattlingArctangent arctangent, int staleY)
+    {
+        if (Divisor==0) throw new InvalidOperationException("The camera easing divisor is zero.");
+        DistanceXZ=BattlingMath.DistanceXZ(in first,in second);
+        var (bearing,reach,lift)=AimBetween(in first,in second,arctangent);
+        Bearing=bearing;
         int wantedY=unchecked(Reference.Y-(lift+0x40));
         int divisor=Divisor;
         var step=new BattlingVector((Offset(Reference.X,BattlingMath.Sin(bearing+Side),reach)-Eye.X)/divisor,0,(Offset(Reference.Z,BattlingMath.Cos(bearing+Side),reach)-Eye.Z)/divisor);
@@ -72,17 +79,7 @@ public sealed class BattlingCamera
     public void Follow(in BattlingVector first, in BattlingVector second, BattlingTerrain terrain, BattlingArctangent arctangent, int staleY)
     {
         if (Divisor==0) throw new InvalidOperationException("The camera easing divisor is zero.");
-        int bearing=arctangent.Atan2(unchecked(first.X-second.X),unchecked(first.Z-second.Z));
-        int distance=BattlingMath.Distance(in first,in second);
-        Reference.X=Half(unchecked(first.X+second.X));
-        Reference.Y=unchecked(Half(unchecked(first.Y+second.Y))-0xa0);
-        Reference.Z=Half(unchecked(first.Z+second.Z));
-        int reach=unchecked(distance*2/3+0xc0);
-        var near=new BattlingVector(Offset(Reference.X,BattlingMath.Sin(bearing-0x400),reach)-Eye.X,0,Offset(Reference.Z,BattlingMath.Cos(bearing-0x400),reach)-Eye.Z);
-        var far=new BattlingVector(Offset(Reference.X,BattlingMath.Sin(bearing+0x400),reach)-Eye.X,0,Offset(Reference.Z,BattlingMath.Cos(bearing+0x400),reach)-Eye.Z);
-        if (BattlingMath.LengthXZ(in far)<BattlingMath.LengthXZ(in near)) { Side=0x400; Mirrored=false; }
-        else { Side=-0x400; Mirrored=true; }
-        int lift=distance/4; if (lift>0x300) lift=0x300;
+        var (bearing,reach,lift)=AimBetween(in first,in second,arctangent);
         var wanted=new BattlingVector(Offset(Reference.X,BattlingMath.Sin(bearing+Side),reach),unchecked(Reference.Y-Lift-lift),Offset(Reference.Z,BattlingMath.Cos(bearing+Side),reach));
         int ground=unchecked(terrain.Height(in wanted,false,out _)-0x100);
         if (ground<wanted.Y) wanted.Y=ground;
@@ -94,6 +91,6 @@ public sealed class BattlingCamera
         Eye.X=unchecked(Eye.X+step.X); Eye.Y=unchecked(Eye.Y+step.Y); Eye.Z=unchecked(Eye.Z+step.Z);
     }
 
-    private static int Half(int sum)=>unchecked(sum+(int)((uint)sum>>31))>>1;
+    private static int Half(int sum) => PsxMath.Half(sum);
     private static int Offset(int origin, int unit, int reach)=>unchecked(origin+(unit*reach>>12));
 }

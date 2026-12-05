@@ -14,42 +14,6 @@ namespace Xeno.Tests.BattleVm;
 /// </summary>
 internal static class EventDryRun
 {
-    private sealed class Host : IBattleEventHost
-    {
-        public BattleEventInterpreter? Interpreter;
-        public int Calls, Frame;
-        private readonly List<(int Due, Action Done)> _pending = new();
-        private void Later(Action done) => _pending.Add((Frame + 3, done));
-        public void Advance() { Frame++; foreach (var (due, done) in _pending.Where(p => p.Due <= Frame).ToList()) { done(); } _pending.RemoveAll(p => p.Due <= Frame); }
-        public bool Dialogue(int actor, int message, int portrait, int flags) { Calls++; return true; }
-        public void Fader(int frames, int mode, int red, int green, int blue) => Calls++;
-        public void GearAction(int gear, int targetMask, int action) { Calls++; Later(() => Interpreter!.GearActionFinished(gear)); }
-        public void GearActionRetire() => Calls++;
-        public void GearAnimation(int gear, int targetMask, int animation) => Calls++;
-        public void ReturnDestination(int field, int yaw, int entry, int mode) => Calls++;
-        public void Movie(int mode, int file, int fade, int frames) => Calls++;
-        public void SceneShake(int x, int y, int z, int ticks) => Calls++;
-        public void Choreography(int handle, int clip) => Calls++;
-        public (int Resource, int Handle) BindChoreography(int participant, int asset) { Calls++; return (asset, participant); }
-        public void RemoveChoreography(int handle, int resource) => Calls++;
-        public void ResetCamera() => Calls++;
-        public void MusicFade(int volume, int ticks) => Calls++;
-        public void Sound(bool resident, int sound, int volume, int pan) => Calls++;
-        public void SoundVolume(bool resident, int sound, int volume) => Calls++;
-        public bool Mount() { Calls++; return true; }
-        public void SpriteAnimation(int participant, int animation) => Calls++;
-        public void SpriteAnimationRestart(int participant) => Calls++;
-        public void SpritePlaybackReset(int participant) => Calls++;
-        public void SpriteTravel(int participant, int x, int y, int z, bool turn) { Calls++; Later(() => Interpreter!.SpriteFinished(participant)); }
-        public void PrepareScriptedDamage(int target, int damageType) => Calls++;
-        public void SpriteAttack(int attacker, int target, int animation) { Calls++; Later(() => Interpreter!.SpriteFinished(attacker)); }
-        public void AbilityCast(int caster, int target, int ability) => Calls++;
-        public void PartyStatus(bool open) => Calls++;
-        public void ClearSpriteHighlights() => Calls++;
-        public void Voice(int set, int clip) => Calls++;
-        public void BattleRoutine9c0e0() => Calls++;
-    }
-
     public static int Run(string[] images, int budget)
     {
         int programs = 0, openings = 0, closings = 0, halted = 0, ended = 0, engine = 0; long instructions = 0;
@@ -57,13 +21,8 @@ internal static class EventDryRun
         foreach (var (disc, number, program) in EventScanner.Programs(images))
         {
             programs++;
-            var world = new XenoWorld();
-            for (int index = 0; index < 3; index++) world.Roster.AddInactive(new CharacterState(index) { Available = true });
-            world.Roster.SetActive([0, 1, 2]);
-            var battle = world.BeginBattle();
-            for (int slot = 3; slot < Xeno.Combat.BattleState.SlotCount; slot++) battle[slot].SetEnemy(new CharacterState(20 + slot));
-            var state = new BattleCinematicState(); battle.Script = state;
-            var host = new Host();
+            var (world, battle, state) = BeginSampleBattle();
+            var host = new EventBattles.Recorder();
             var ev = new BattleEventInterpreter(program, state, host, position => position) { Battle = battle };
             host.Interpreter = ev;
             try
@@ -81,7 +40,7 @@ internal static class EventDryRun
                 var tally = stops.GetValueOrDefault(key, (0, $"{disc}:{number}"));
                 stops[key] = (tally.Item1 + 1, tally.Item2);
             }
-            instructions += ev.Executed; engine += host.Calls;
+            instructions += ev.Executed; engine += host.TotalCalls;
             world.EndBattle();
         }
         foreach (var (key, (count, where)) in stops.OrderByDescending(p => p.Value.Count)) Console.WriteLine($"STOP x{count} (first {where}): {key}");
@@ -90,7 +49,18 @@ internal static class EventDryRun
     }
 
     /// <summary>One call: frames until its OP22 pass (true) or the budget runs out.</summary>
-    private static bool Call(BattleEventInterpreter ev, Host host, int budget)
+    internal static (XenoWorld World, Xeno.Combat.BattleState Battle, BattleCinematicState State) BeginSampleBattle()
+    {
+        var world = new XenoWorld();
+        for (int index = 0; index < 3; index++) world.Roster.AddInactive(new CharacterState(index) { Available = true });
+        world.Roster.SetActive([0, 1, 2]);
+        var battle = world.BeginBattle();
+        for (int slot = 3; slot < Xeno.Combat.BattleState.SlotCount; slot++) battle[slot].SetEnemy(new CharacterState(20 + slot));
+        var state = new BattleCinematicState(); battle.Script = state;
+        return (world, battle, state);
+    }
+
+    private static bool Call(BattleEventInterpreter ev, EventBattles.Recorder host, int budget)
     {
         if (!ev.BeginCall()) return false;
         for (int frame = 0; frame < budget; frame++)

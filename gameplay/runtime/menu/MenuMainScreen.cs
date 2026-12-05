@@ -28,13 +28,12 @@ public static class MenuMainScreen
     /// <see cref="MenuArcs.Undimmed"/>) until the cursor moves and 801e8978 builds it again.</param>
     public static void Draw(MenuProgram program, MainMenuView view, MenuOrderTable table, bool undimmed = false)
     {
-        void Add(MenuPacket packet) => table.Add(ElementEntry, packet);
-        Cursor(program, view.Cursor, Add);
-        for (int slot = 0; slot < 3; slot++) if (view.Party[slot] is { } member) PartySlot(program, slot, member, Add);
-        Money(program, view.Gold, Add);
-        PlayTime(program, view.PlayTicks, Add);
+        Cursor(program, view.Cursor, table.AddElement);
+        for (int slot = 0; slot < 3; slot++) if (view.Party[slot] is { } member) PartySlot(program, slot, member, table.AddElement);
+        Money(program, view.Gold, table.AddElement);
+        PlayTime(program, view.PlayTicks, table.AddElement);
         MenuWindows.Link(program, table, Windows);
-        Arc(program, view.Cursor, undimmed ? packet => Add(MenuArcs.Undimmed(packet)) : Add);
+        Arc(program, view.Cursor, undimmed ? packet => table.AddElement(MenuArcs.Undimmed(packet)) : table.AddElement);
         Backdrop(table);
     }
 
@@ -91,17 +90,8 @@ public static class MenuMainScreen
     /// <paramref name="first"/>, each non-blank one drawn as glyph = digit at the origin plus the table's (x, y) plus 8 per
     /// digit: per digit position (right-aligned) or per digit drawn (left-aligned, the maxima).
     /// </summary>
-    public static void Figure(MenuProgram program, uint value, int first, int count, int x, int y, uint table, bool byPosition, Action<MenuPacket> add)
-    {
-        Span<int> digits = stackalloc int[MainMenuPanel.NumberDigits]; MainMenuPanel.Number(value, digits);
-        int drawn = 0;
-        for (int i = 0; i < count; i++)
-        {
-            int digit = digits[first + i]; if (digit == MainMenuPanel.Blank) continue;
-            program.Glyphs.Emit(add, digit, x + program.Word(table) + 8 * (byPosition ? i : drawn), y + program.Word(table + 4));
-            drawn++;
-        }
-    }
+    public static void Figure(MenuProgram program, uint value, int first, int count, int x, int y, uint table, bool byPosition, Action<MenuPacket> add) =>
+        MenuCharacterPage.Figure(program, value, first, count, x + program.Word(table), y + program.Word(table + 4), byPosition, add);
 
     /// <summary>
     /// 801e920c: the slot's name, a 48h x dh raw-off POLY_FT4 (colour 80h) at the origin plus (801e9b58, 801e9b5c), sampling
@@ -218,27 +208,26 @@ public static class MenuMainScreen
 
     public static bool Opening(MenuProgram program, MainMenuView view, int frame, MenuOrderTable table)
     {
-        void Add(MenuPacket packet) => table.Add(ElementEntry, packet);
         int unfold = UnfoldSteps * 2, slide = SlideFrames(view);
         if (frame >= unfold + slide + 2) { Draw(program, view, table); return true; }
         // 801ce338 without work[33ch]+4: the cursor's draw mode alone.
-        Add(MenuPacket.DrawMode(5, false, false, 0));
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
         if (frame < unfold)
         {
-            ArcUnfold(program, frame / 2 + 1, UnfoldSteps, Add);
+            ArcUnfold(program, frame / 2 + 1, UnfoldSteps, table.AddElement);
             Backdrop(table); return false;
         }
         frame -= unfold;
         for (int slot = 0; slot < 3; slot++)
-            if (view.Party[slot] is { } member) PartySlotAt(program, slot, member, frame < slide ? Slide(SlideOf(slot), 8, frame).Place : SlotOrigin(slot), Add);
+            if (view.Party[slot] is { } member) PartySlotAt(program, slot, member, frame < slide ? Slide(SlideOf(slot), 8, frame).Place : SlotOrigin(slot), table.AddElement);
         if (frame >= slide)
         {
-            Money(program, view.Gold, Add);
-            PlayTime(program, view.PlayTicks, Add);
+            Money(program, view.Gold, table.AddElement);
+            PlayTime(program, view.PlayTicks, table.AddElement);
             MenuWindows.Link(program, table, frame == slide ? [Windows[0]] : Windows);
             if (frame == slide) MenuWindows.Unbuilt(program, table, 1);
         }
-        Arc(program, -1, Add);
+        Arc(program, -1, table.AddElement);
         Backdrop(table); return false;
     }
 

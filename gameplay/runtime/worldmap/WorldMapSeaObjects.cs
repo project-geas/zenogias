@@ -136,8 +136,7 @@ public sealed class WorldMapThames : WorldMapSeaObjectTask
 
     private void Expect()
     {
-        foreach (var (address, code) in Words)
-            if (_program.Code(address) != code) throw new InvalidDataException($"Unverified Thames task: {address:x8} holds {_program.Code(address):x8}, expected {code:x8}.");
+        _program.Expect("Thames task", Words);
     }
 
     private int RouteXAt(int index) => (ushort)_program.Half(RouteX + index * 2);
@@ -312,8 +311,7 @@ public sealed class WorldMapDrift : WorldMapSeaObjectTask
 
     private void Expect()
     {
-        foreach (var (address, code) in Words)
-            if (_program.Code(address) != code) throw new InvalidDataException($"Unverified drifting object task: {address:x8} holds {_program.Code(address):x8}, expected {code:x8}.");
+        _program.Expect("drifting object task", Words);
     }
 
     private void Keep(WorldMapTravelState travel)
@@ -521,8 +519,7 @@ public sealed class WorldMapSeaObjectSet
     /// </summary>
     public static IReadOnlyList<(int Slot, uint Routine)> ResumeInits(WorldMapProgram program, int configuration)
     {
-        foreach (var (address, code) in ResumeWords)
-            if (program.Code(address) != code) throw new InvalidDataException($"Unverified battle-return set-up: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+        program.Expect("battle-return set-up", ResumeWords);
         var inits = new List<(int, uint)>();
         if ((uint)(configuration - 3) >= 6) return inits;
         const long End = 0x8007290c, Register = 0x800976fc;

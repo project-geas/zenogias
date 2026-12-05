@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
-using System.Buffers.Binary;
 
 namespace Xeno.Battle;
 
@@ -39,12 +38,12 @@ public sealed class GearTrack
     public int Ticks { get => S16(0x12); set => Set16(0x12, value); }
 
     public byte U8(int at) => Record[at];
-    public short S16(int at) => BinaryPrimitives.ReadInt16LittleEndian(Record.AsSpan(at));
-    public ushort U16(int at) => BinaryPrimitives.ReadUInt16LittleEndian(Record.AsSpan(at));
-    public int S32(int at) => BinaryPrimitives.ReadInt32LittleEndian(Record.AsSpan(at));
-    public void Set8(int at, int value) => Record[at] = unchecked((byte)value);
-    public void Set16(int at, int value) => BinaryPrimitives.WriteInt16LittleEndian(Record.AsSpan(at), unchecked((short)value));
-    public void Set32(int at, int value) => BinaryPrimitives.WriteInt32LittleEndian(Record.AsSpan(at), value);
+    public short S16(int at) => XenoBinary.S16(Record, at);
+    public ushort U16(int at) => XenoBinary.U16(Record, at);
+    public int S32(int at) => XenoBinary.S32(Record, at);
+    public void Set8(int at, int value) => XenoBinary.Set8(Record, at, value);
+    public void Set16(int at, int value) => XenoBinary.Set16(Record, at, value);
+    public void Set32(int at, int value) => XenoBinary.Set32(Record, at, value);
 
     /// <summary>A stream track on pose data: +04 = +08 = <paramref name="offset"/>.</summary>
     public void Stream(byte[] data, int offset) { Data = data; DataStart = DataCursor = offset; }

@@ -107,14 +107,10 @@ internal static class EventRetailCases
         code.CopyTo(file, 0x44 + Actors * 16);
         var globals = item.GetProperty("globals");
         // The encounter whose entities OP4B marks: three party members, enemies in 3..10.
-        var world = new XenoWorld();
-        for (int index = 0; index < 3; index++) world.Roster.AddInactive(new CharacterState(index) { Available = true });
-        world.Roster.SetActive([0, 1, 2]);
-        var battle = world.BeginBattle();
-        for (int slot = 3; slot < BattleState.SlotCount; slot++) battle[slot].SetEnemy(new CharacterState(20 + slot));
+        var (world, battle, state) = EventDryRun.BeginSampleBattle();
         for (int slot = 0; slot < BattleState.SlotCount; slot++) battle[slot].Character.Status36 = item.GetProperty("entity36")[slot].GetInt32();
-        var state = new BattleCinematicState { CameraMode = globals.GetProperty("camera").GetInt32(), FieldReturn = (BattleReturnMode)globals.GetProperty("fieldReturn").GetInt32() };
-        battle.Script = state;
+        state.CameraMode = globals.GetProperty("camera").GetInt32();
+        state.FieldReturn = (BattleReturnMode)globals.GetProperty("fieldReturn").GetInt32();
         for (int index = 0; index < 512; index++) state.Variables[index] = (short)item.GetProperty("variables")[index].GetInt32();
         var party = item.GetProperty("party").EnumerateArray().Select(e => e.GetInt32()).ToArray();
         var host = new Recorder { DialogueDone = item.GetProperty("dialogue").GetInt32() != 0 };

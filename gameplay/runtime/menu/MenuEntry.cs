@@ -119,20 +119,19 @@ public static class MenuEntry
 
     private static void PageFrame(MenuProgram program, PagePieces pieces, MenuScreenMatrix matrix, int built, Top? top, Action<Action<MenuPacket>> options, MenuOrderTable table, bool closing = false)
     {
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
-        var through = matrix.Through(Add);
+        var through = matrix.Through(table.AddElement);
         if (built >= pieces.StripsFrom && (!closing || pieces.StripsClosing)) pieces.Strips(through);
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        if (top is { } shown) Panels(program, shown, Add);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        if (top is { } shown) Panels(program, shown, table.AddElement);
         if (built >= 1) pieces.Page(through);
         if (built >= 2) pieces.Stats(through);
         if (built >= PageBuild) pieces.Names(through);
-        Money(program, top, Add);
-        MenuMainScreen.PlayTime(program, pieces.PlayTicks, Add);
+        Money(program, top, table.AddElement);
+        MenuMainScreen.PlayTime(program, pieces.PlayTicks, table.AddElement);
         pieces.Markers(through);
         MenuWindows.Link(program, table, top is { Gold: true } ? MenuMainScreen.Windows : [MenuMainScreen.Windows[1]]);
-        MenuArcs.Dimmed(program, pieces.MainCursor, Add);
-        options(Add);
+        MenuArcs.Dimmed(program, pieces.MainCursor, table.AddElement);
+        options(table.AddElement);
         MenuMainScreen.Backdrop(table);
     }
 }

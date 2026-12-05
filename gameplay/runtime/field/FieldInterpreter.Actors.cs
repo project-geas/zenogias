@@ -149,14 +149,7 @@ public sealed partial class FieldInterpreter
             int slot = vm.U8(1);
             if (slot >= 3) throw vm.Error($"70 names party slot {slot}: retail reads 8005a444 + 4*{slot} past the three slots");
             int target = vm.Host.PartyActor(slot);
-            if (target != 0xff)
-            {
-                vm.Target(target, "70");
-                var self = vm.Host.ActorPosition(vm.Actor); var other = vm.Host.ActorPosition(target);
-                ushort direction = (ushort)(-vm.Host.Ratan2(unchecked(other.Z - self.Z), unchecked(other.X - self.X)) | 0x8000);
-                var actor = vm.Host.Actor(vm.Actor); actor.Direction = direction; actor.Direction106 = direction;
-                vm.Host.ActorChanged(vm.Actor, ActorChange.Direction);
-            }
+            if (target != 0xff) vm.FaceTarget(target, "70");
             vm.Advance(2);
         });
         Register(0x58, static vm =>                                                          // 80094918: rotation (byte +3: 0 x, 1 y, 2 z) = operand
@@ -228,14 +221,7 @@ public sealed partial class FieldInterpreter
         Register(0x6f, static vm =>                                                          // 8009a2a8: face another actor
         {
             int target = vm.ActorOperand(1);
-            if (target != 0xff)
-            {
-                vm.Target(target, "6f");
-                var self = vm.Host.ActorPosition(vm.Actor); var other = vm.Host.ActorPosition(target);
-                ushort direction = (ushort)(-vm.Host.Ratan2(unchecked(other.Z - self.Z), unchecked(other.X - self.X)) | 0x8000);
-                var actor = vm.Host.Actor(vm.Actor); actor.Direction = direction; actor.Direction106 = direction;
-                vm.Host.ActorChanged(vm.Actor, ActorChange.Direction);
-            }
+            if (target != 0xff) vm.FaceTarget(target, "6f");
             vm.Advance(2);
         });
         Register(0x117, static vm =>                                                         // fe 17, 8009aa00: actor +2 faces actor +3
@@ -244,8 +230,7 @@ public sealed partial class FieldInterpreter
             if (turned != 0xff && toward != 0xff)
             {
                 vm.Target(turned, "fe 17"); vm.Target(toward, "fe 17");
-                var from = vm.Host.ActorPosition(turned); var to = vm.Host.ActorPosition(toward);
-                ushort direction = (ushort)(-vm.Host.Ratan2(unchecked(to.Z - from.Z), unchecked(to.X - from.X)) | 0x8000);
+                ushort direction = vm.DirectionToward(turned, toward);
                 var actor = vm.Host.Actor(turned);
                 if (!vm.Started) actor.Direction108 = direction;          // 800adb1c
                 actor.Direction = direction; actor.Direction106 = direction;
@@ -476,13 +461,18 @@ public sealed partial class FieldInterpreter
             Host.MoveActorTo(Actor, position);
         }
         // 80099178: the walk animation +0xea overrides; the model takes it unless +0 bit 0x2000000 holds it.
+        ApplyWalkAnimation(Actor, actor, entity.Flags0, animation);
+        Host.FaceDirection(Actor, (short)actor.Direction);                   // 80081f80
+    }
+
+    private void ApplyWalkAnimation(int index, FieldActor actor, uint flags0, int animation)
+    {
         if ((short)actor.WalkAnimation != 0xff) animation = (short)actor.WalkAnimation;
-        if ((short)actor.Animation != animation && (entity.Flags0 & 0x2000000) == 0)
+        if ((short)actor.Animation != animation && (flags0 & 0x2000000) == 0)
         {
             actor.Animation = (ushort)animation;
-            PlayAnimation(Actor);                                            // 800821f4
+            PlayAnimation(index);                                            // 800821f4
         }
-        Host.FaceDirection(Actor, (short)actor.Direction);                   // 80081f80
     }
 
     /// <summary>
@@ -1001,5 +991,22 @@ public sealed partial class FieldInterpreter
         int angle = (ushort)ImmediateOrVariable(1);
         Host.ActorTilt(Actor, (int)(Entity.Flags12C & 3), angle);
         Advance(3);
+    }
+
+    private ushort DirectionToward(int fromActor, int toActor)
+    {
+        var from = Host.ActorPosition(fromActor);
+        var to = Host.ActorPosition(toActor);
+        return (ushort)(-Host.Ratan2(unchecked(to.Z - from.Z), unchecked(to.X - from.X)) | 0x8000);
+    }
+
+    private void FaceTarget(int target, string opcode)
+    {
+        Target(target, opcode);
+        ushort direction = DirectionToward(Actor, target);
+        var actor = Host.Actor(Actor);
+        actor.Direction = direction;
+        actor.Direction106 = direction;
+        Host.ActorChanged(Actor, ActorChange.Direction);
     }
 }

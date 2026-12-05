@@ -76,17 +76,7 @@ internal static class GearShopPlayerContracts
             foreach(var member in state.Listed()){catalogs.GearEquipment.Recalculate(member);member.Gear.Hp=member.Gear.MaxHp;member.Gear.Fuel=member.Gear.MaxFuel;}
             int[] party=world.Roster.Active.Select(p=>p.Id).ToArray();var before=state.Listed().ToDictionary(p=>p.Id,p=>p.Gear.EngineId);uint gold=world.Gold;
             var player=new RouteBattlePlayer.GearShopPlayer(targetPilot,target);
-            for(int frame=0;state.IsOpen && player.Decision=="" && frame<1600;frame++)
-            {
-                string? action=player.Step(state,false);if(action==null)continue;
-                int code=action switch{"ui_right"=>0,"ui_down"=>1,"ui_left"=>2,"ui_up"=>3,"ui_accept"=>4,"ui_cancel"=>5,"ui_page_down"=>9,_=>throw new Exception(action)};
-                if(state.Question!=null)state.QuestionPress(code);
-                else if(state.List!=null)state.ListPress(code);
-                else if(code==9)state.CyclePilot(code);
-                else if(code==4 && !state.Options){if(state.Selection==0)state.Cancel(receipt);else state.OpenOptions(state.Selection==3?4:2);}
-                else if(code==4){if(state.Selection==3 && state.Option==3)state.OpenFuel();else state.OpenList();}
-                else state.Move(code);
-            }
+            RunGearShopPlayer(state,receipt,player,1600);
             bool refused=scenario is "net_only" or "poor" or "missing";
             if(refused)
             {
@@ -125,17 +115,7 @@ internal static class GearShopPlayerContracts
             var before=state.Listed().ToDictionary(p=>p.Id,p=>(p.Gear.ArmourId,p.Gear.EngineId));uint gold=world.Gold;
             int[] party=world.Roster.Active.Select(p=>p.Id).ToArray();
             var player=new RouteBattlePlayer.GearShopPlayer(scenario=="combined"?0:-1,scenario=="combined"?5:0,targetPilot,target);
-            for(int frame=0;state.IsOpen && player.Decision=="" && frame<2000;frame++)
-            {
-                string? action=player.Step(state,false);if(action==null)continue;
-                int code=action switch{"ui_right"=>0,"ui_down"=>1,"ui_left"=>2,"ui_up"=>3,"ui_accept"=>4,"ui_cancel"=>5,"ui_page_down"=>9,_=>throw new Exception(action)};
-                if(state.Question!=null)state.QuestionPress(code);
-                else if(state.List!=null)state.ListPress(code);
-                else if(code==9)state.CyclePilot(code);
-                else if(code==4 && !state.Options){if(state.Selection==0)state.Cancel(receipt);else state.OpenOptions(state.Selection==3?4:2);}
-                else if(code==4){if(state.Selection==3 && state.Option==3)state.OpenFuel();else state.OpenList();}
-                else state.Move(code);
-            }
+            RunGearShopPlayer(state,receipt,player,2000);
             bool refused=scenario is "net_only" or "poor" or "missing";
             if(refused)
             {
@@ -154,4 +134,18 @@ internal static class GearShopPlayerContracts
         Console.WriteLine($"XENO_GEAR_ARMOR_PLAYER checks={checks} full_price=500 net_cost=475 failed=0");
     }
 
+    private static void RunGearShopPlayer(GearShopState state,PresentationReceipt receipt,RouteBattlePlayer.GearShopPlayer player,int maxFrames)
+    {
+        for(int frame=0;state.IsOpen && player.Decision=="" && frame<maxFrames;frame++)
+        {
+            string? action=player.Step(state,false);if(action==null)continue;
+            int code=action switch{"ui_right"=>0,"ui_down"=>1,"ui_left"=>2,"ui_up"=>3,"ui_accept"=>4,"ui_cancel"=>5,"ui_page_down"=>9,_=>throw new Exception(action)};
+            if(state.Question!=null)state.QuestionPress(code);
+            else if(state.List!=null)state.ListPress(code);
+            else if(code==9)state.CyclePilot(code);
+            else if(code==4 && !state.Options){if(state.Selection==0)state.Cancel(receipt);else state.OpenOptions(state.Selection==3?4:2);}
+            else if(code==4){if(state.Selection==3 && state.Option==3)state.OpenFuel();else state.OpenList();}
+            else state.Move(code);
+        }
+    }
 }

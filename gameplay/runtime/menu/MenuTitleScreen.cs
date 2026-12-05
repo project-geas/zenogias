@@ -41,10 +41,9 @@ public static class MenuTitleScreen
         bool settings = vram != null;
         if (cursor is < 0 or > Settings || cursor == Settings && !settings) throw new ArgumentOutOfRangeException(nameof(cursor));
         int raise = settings ? Raise(program, vram!) : 0;
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
         var (cx, cy) = CursorPlace(program, cursor);
-        MenuMainScreen.CursorAt(program, cx, cy - raise, Add);
-        MenuMainScreen.Arc(program, cursor, Add, Entries, ArcTable, vram != null ? (Labels: add => SettingsLabel(program, vram, add, raise), Orb: (add, selected) => SettingsOrb(program, add, selected, raise)) : null, raise);
+        MenuMainScreen.CursorAt(program, cx, cy - raise, table.AddElement);
+        MenuMainScreen.Arc(program, cursor, table.AddElement, Entries, ArcTable, vram != null ? (Labels: add => SettingsLabel(program, vram, add, raise), Orb: (add, selected) => SettingsOrb(program, add, selected, raise)) : null, raise);
         MenuMainScreen.Backdrop(table);
     }
 

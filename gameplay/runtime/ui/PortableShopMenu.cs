@@ -92,7 +92,7 @@ public sealed class PortableShopMenu : IDisposable
         closed?.Invoke();
     }
 
-    private static int Phase(int ticks) => ((4 - ticks / 6) % 5 + 5) % 5;
+    private static int Phase(int ticks) => PsxMath.Mod(4 - ticks / 6, 5);
 
     public void PhysicsProcess(double delta)
     {
@@ -126,11 +126,7 @@ public sealed class PortableShopMenu : IDisposable
     public bool HandleInputAction(string action)
     {
         if (!IsOpen) return false;
-        int button = action switch
-        {
-            "ui_right" => 0, "ui_down" => 1, "ui_left" => 2, "ui_up" => 3, "ui_accept" => 4, "ui_cancel" => 5,
-            _ => -1,
-        };
+        int button = PortableMenuFramePresenter.MapMenuButton(action);
         if (button < 0) return false;
         if (!Press(button)) _onError("Original shop input failed.");
         return true;

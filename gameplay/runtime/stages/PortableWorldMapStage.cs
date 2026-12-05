@@ -93,12 +93,7 @@ public sealed class PortableWorldMapStage : IDisposable
         _mount.Field.SetAffineTextures(320, 224);
         var (wmDoc, wmTextures) = PortableFieldDiscDocument.BuildWorldMap(_scene);
         _mount.Field.LoadField(wmDoc, wmTextures);
-        _mount.Field.PresentationHz = 30f;
-        _mount.Field.SetColourDepth(5);
-        _mount.Field.PrepareEnvironment();
-        _mount.Field.MirrorView = XenoHandedness.MirrorView;
-        _mount.Field.SetAmbientLight(new Rgba32(255, 255, 255, 255), linearColor: false);
-        _mount.Field.CameraScriptMode = true;
+        PortableFieldStage.ConfigurePs1Stage(_mount.Field, 30f, cameraScriptMode: true);
         float fovY = 2f * MathF.Atan(112f / Math.Max(1, _program.Projection)) * (180f / MathF.PI);
         _mount.Field.SetCameraPerspective(fovY, 0.5f, 8192f);
         _vramPictures = new PortableVramPictures(_mount.Field, _scene.Pictures);
@@ -308,25 +303,7 @@ public sealed class PortableWorldMapStage : IDisposable
         _mount.Field.SetActorAnimation("player", clip);
     }
 
-    private sealed class WorldMapSpriteHost(XenoWorld world) : IBattleEffectHost
-    {
-        public int Random() => world.NextRandom();
-        public int ActionResult(BattleEffectTask task) => 0;
-        public bool ComboActive => false;
-        public void Drew(BattleEffectTask task) { }
-        public void Sound(BattleEffectTask task, object soundSet, int sound, uint routine) { }
-        public void StopSound(BattleEffectTask task, object soundSet, int sound) { }
-        public void Fade(int mode, int red, int green, int blue, int duration) { }
-        public void Shake(int x, int y, int z, int duration) { }
-        public void GearAnimation(int slot, int sourceMask, int animation) { }
-        public void FrameCamera(int mask) { }
-        public (int X, int Z) Home(int slot) => (0, 0);
-        public int Character(int slot) => 0;
-        public void HitCue(BattleEffectTask task) { }
-        public BattleEffectTask? SlotSprite(int slot) => null;
-        public void Spawned(BattleEffectTask child) { }
-        public void Released(BattleEffectTask child) { }
-    }
+    private sealed class WorldMapSpriteHost(XenoWorld world) : BattleEffectHostBase(world.NextRandom);
 
     private void SyncLocationBanner()
     {

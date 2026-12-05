@@ -46,8 +46,7 @@ public sealed partial class SpriteBank
             queued.Add(new(place.Clut.X, place.Clut.Y, PaletteCount * 16, 1, words));
         }
         int data = FrameTable + U16(FrameTable + frame * 2), header = U8(data), pieces = header & 0x3f;
-        static int Scaled(int value, int scale) { int product = value * scale; if (product < 0) product += 0xfff; return product >> 12; }
-        height = Scaled(U8(data + 3), scale); extent = Scaled(U8(data + 1), scale);
+        height = PsxMath.Scale12(U8(data + 3), scale); extent = PsxMath.Scale12(U8(data + 1), scale);
         int ox = place.Origin.X, oy = place.Origin.Y;
         bool sheet = SheetPictures;
         int cursor = data + (sheet ? 4 + pieces * 2 : 6 + pieces * 4), group = 4;

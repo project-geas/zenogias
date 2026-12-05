@@ -144,9 +144,5 @@ public static partial class FieldOpcodes
     public static int Target(ReadOnlySpan<byte> code, FieldInstruction instruction) =>
         instruction.Opcode.TargetOffset < 0 ? -1 : BinaryPrimitives.ReadUInt16LittleEndian(code[(instruction.Pc + instruction.Opcode.TargetOffset)..]);
 
-    public static string Bytes(ReadOnlySpan<byte> code, int pc, int count)
-    {
-        if (pc < 0 || pc >= code.Length || count <= 0) return "";
-        return Convert.ToHexStringLower(code.Slice(pc, Math.Min(count, code.Length - pc)));
-    }
+    public static string Bytes(ReadOnlySpan<byte> code, int pc, int count) => XenoBinary.HexBytes(code, pc, count);
 }

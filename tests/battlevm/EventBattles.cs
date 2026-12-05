@@ -14,42 +14,18 @@ namespace Xeno.Tests.BattleVm;
 /// </summary>
 internal static class EventBattles
 {
-    private sealed class Recorder : IBattleEventHost
+    internal sealed class Recorder : BattleEventHostBase
     {
         public BattleEventInterpreter? Interpreter;
         public readonly SortedDictionary<string, int> Calls = new(StringComparer.Ordinal);
-        public int Frame;
+        public int TotalCalls, Frame;
         private readonly List<(int Due, Action Done)> _pending = new();
-        private void Note(string name) => Calls[name] = Calls.GetValueOrDefault(name) + 1;
+        protected override void Note(string name) { TotalCalls++; Calls[name] = Calls.GetValueOrDefault(name) + 1; }
         private void Later(Action done) => _pending.Add((Frame + 3, done));
         public void Advance() { Frame++; foreach (var (_, done) in _pending.Where(p => p.Due <= Frame).ToList()) done(); _pending.RemoveAll(p => p.Due <= Frame); }
-        public bool Dialogue(int actor, int message, int portrait, int flags) { Note("Dialogue"); return true; }
-        public void Fader(int frames, int mode, int red, int green, int blue) => Note("Fader");
-        public void GearAction(int gear, int targetMask, int action) { Note("GearAction"); Later(() => Interpreter!.GearActionFinished(gear)); }
-        public void GearActionRetire() => Note("GearActionRetire");
-        public void GearAnimation(int gear, int targetMask, int animation) => Note("GearAnimation");
-        public void ReturnDestination(int field, int yaw, int entry, int mode) => Note("ReturnDestination");
-        public void Movie(int mode, int file, int fade, int frames) => Note("Movie");
-        public void SceneShake(int x, int y, int z, int ticks) => Note("SceneShake");
-        public void Choreography(int handle, int clip) => Note("Choreography");
-        public (int Resource, int Handle) BindChoreography(int participant, int asset) { Note("BindChoreography"); return (asset, participant); }
-        public void RemoveChoreography(int handle, int resource) => Note("RemoveChoreography");
-        public void ResetCamera() => Note("ResetCamera");
-        public void MusicFade(int volume, int ticks) => Note("MusicFade");
-        public void Sound(bool resident, int sound, int volume, int pan) => Note("Sound");
-        public void SoundVolume(bool resident, int sound, int volume) => Note("SoundVolume");
-        public bool Mount() { Note("Mount"); return true; }
-        public void SpriteAnimation(int participant, int animation) => Note("SpriteAnimation");
-        public void SpriteAnimationRestart(int participant) => Note("SpriteAnimationRestart");
-        public void SpritePlaybackReset(int participant) => Note("SpritePlaybackReset");
-        public void SpriteTravel(int participant, int x, int y, int z, bool turn) { Note("SpriteTravel"); Later(() => Interpreter!.SpriteFinished(participant)); }
-        public void PrepareScriptedDamage(int target, int damageType) => Note("PrepareScriptedDamage");
-        public void SpriteAttack(int attacker, int target, int animation) { Note("SpriteAttack"); Later(() => Interpreter!.SpriteFinished(attacker)); }
-        public void AbilityCast(int caster, int target, int ability) => Note("AbilityCast");
-        public void PartyStatus(bool open) => Note("PartyStatus");
-        public void ClearSpriteHighlights() => Note("ClearSpriteHighlights");
-        public void Voice(int set, int clip) => Note("Voice");
-        public void BattleRoutine9c0e0() => Note("BattleRoutine9c0e0");
+        public override void GearAction(int gear, int targetMask, int action) { Note("GearAction"); Later(() => Interpreter!.GearActionFinished(gear)); }
+        public override void SpriteTravel(int participant, int x, int y, int z, bool turn) { Note("SpriteTravel"); Later(() => Interpreter!.SpriteFinished(participant)); }
+        public override void SpriteAttack(int attacker, int target, int animation) { Note("SpriteAttack"); Later(() => Interpreter!.SpriteFinished(attacker)); }
     }
 
     public static int Run(string image, int budget)
@@ -69,12 +45,7 @@ internal static class EventBattles
                 if (!formation.EventEnabled || formation.Event * 2 >= bank.Length || bank[formation.Event * 2].Length == 0) continue;
                 found++;
                 var program = new BattleEventProgram(XenoDisc.Unpack(bank[formation.Event * 2]));
-                var world = new XenoWorld();
-                for (int index = 0; index < 3; index++) world.Roster.AddInactive(new CharacterState(index) { Available = true });
-                world.Roster.SetActive([0, 1, 2]);
-                var battle = world.BeginBattle();
-                for (int slot = 3; slot < Xeno.Combat.BattleState.SlotCount; slot++) battle[slot].SetEnemy(new CharacterState(20 + slot));
-                var state = new BattleCinematicState(); battle.Script = state;
+                var (world, battle, state) = EventDryRun.BeginSampleBattle();
                 var host = new Recorder();
                 var ev = new BattleEventInterpreter(program, state, host, position => position) { Battle = battle };
                 host.Interpreter = ev;

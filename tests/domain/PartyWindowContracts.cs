@@ -10,7 +10,7 @@ namespace Xeno.Tests.Domain;
 /// <summary>The battle party window parts against retail 800742a0, 80075168, 80075938, 80073538 and 8007fbe0.</summary>
 internal static class PartyWindowContracts
 {
-    static int[] Ints(JsonElement array)=>array.EnumerateArray().Select(static value=>value.GetInt32()).ToArray();
+    static int[] Ints(JsonElement array) => ContractHelpers.Ints(array);
 
     public static void Run(string file)
     {

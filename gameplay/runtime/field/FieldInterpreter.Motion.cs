@@ -229,12 +229,7 @@ public sealed partial class FieldInterpreter
                 animation = 6;
             }
         }
-        if ((short)actor.WalkAnimation != 0xff) animation = (short)actor.WalkAnimation;
-        if ((short)actor.Animation != animation && (entity.Flags0 & 0x2000000) == 0)
-        {
-            actor.Animation = (ushort)animation;
-            PlayAnimation(index);                                                      // 800830ec: 800821f4
-        }
+        ApplyWalkAnimation(index, actor, entity.Flags0, animation);
         if ((actor.Material & 0x100) != 0) step = step with { X = step.X >> 1, Z = step.Z >> 1 };
         actor.Velocity = step; actor.Motion40 = default;
         Host.ActorChanged(index, ActorChange.Direction);
@@ -290,9 +285,13 @@ public sealed partial class FieldInterpreter
         if ((Entities[index].Flags12C & 0x1000) == 0) return true;
         var at = Host.ActorPosition(index); var zone = Host.Actor(index).Zone;
         int point = unchecked(((unchecked(at.X + step.X) >> 16) << 16) + (unchecked(at.Z + step.Z) >> 16));
-        int Corner(int i) => unchecked((zone[2 * i] << 16) + zone[2 * i + 1]);
+        return PointInQuad(point, i => unchecked((zone[2 * i] << 16) + zone[2 * i + 1]));
+    }
+
+    private static bool PointInQuad(int point, System.Func<int, int> corner)
+    {
         for (int edge = 0; edge < 4; edge++)
-            if (BattlingMath.NormalClip(Corner(edge), Corner((edge + 1) & 3), point) < 0) return false;
+            if (BattlingMath.NormalClip(corner(edge), corner((edge + 1) & 3), point) < 0) return false;
         return true;
     }
 

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
-using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using Xeno.Battling;
@@ -14,10 +13,10 @@ public sealed class WorldMapTaskSlot
 {
     public readonly byte[] Record = new byte[0x80];
     public IWorldMapTask? Task;
-    public int Word(int offset) => BinaryPrimitives.ReadInt32LittleEndian(Record.AsSpan(offset));
-    public void Word(int offset, int value) => BinaryPrimitives.WriteInt32LittleEndian(Record.AsSpan(offset), value);
-    public short Half(int offset) => BinaryPrimitives.ReadInt16LittleEndian(Record.AsSpan(offset));
-    public void Half(int offset, int value) => BinaryPrimitives.WriteInt16LittleEndian(Record.AsSpan(offset), unchecked((short)value));
+    public int Word(int offset) => XenoBinary.S32(Record, offset);
+    public void Word(int offset, int value) => XenoBinary.Set32(Record, offset, value);
+    public short Half(int offset) => XenoBinary.S16(Record, offset);
+    public void Half(int offset, int value) => XenoBinary.Set16(Record, offset, value);
     public short State { get => Half(0); set => Half(0, value); }
     public short Wait { get => Half(2); set => Half(2, value); }
     public short Message { get => Half(4); set => Half(4, value); }
@@ -715,11 +714,15 @@ public static partial class WorldMapCutsceneRoutines
     /// <summary>lui at the first address and ori (0xd) or addiu (9) at the second.</summary>
     private static int Pair(WorldMapProgram program, long upper, long lower, uint opcode = 0xd)
         => (Unsigned(program, upper, 0xf) << 16) + (opcode == 9 ? Signed(program, lower, 9) : Unsigned(program, lower, 0xd));
-    private static void Expect(WorldMapProgram program, string what, params (long Address, uint Code)[] words)
+    private static (int, int, int) Point(WorldMapProgram program, long address) => (program.Half(address), program.Half(address + 2), program.Half(address + 4));
+    private static BattlingVector SplineAt(WorldMapProgram program, long track, int place)
     {
-        foreach (var (address, code) in words)
-            if (program.Code(address) != code) throw new InvalidDataException($"Unverified {what}: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+        long at = track + (place >> 12) * 8;
+        return Spline(place & 0xfff, Point(program, at), Point(program, at + 8), Point(program, at + 0x10));
     }
+    private static void PlaySound(WorldMapCutscene map, long ori) => map.Call(SoundStart, Unsigned(map.Program, ori, 0xd));
+    private static int SlotOf(WorldMapCutscene map, WorldMapTaskSlot slot) => Array.IndexOf(map.Tasks, slot);
+    private static void Expect(WorldMapProgram program, string what, params (long Address, uint Code)[] words) => program.Expect(what, words);
 
     // ---- shared tasks ----
 
@@ -956,8 +959,7 @@ public static partial class WorldMapCutsceneRoutines
             long at = Track + record * 8;
             if (program.Half(at + 0x16) != -1)
             {
-                (int, int, int) Point(long address) => (program.Half(address), program.Half(address + 2), program.Half(address + 4));
-                var eye = Spline(place & 0xfff, Point(at), Point(at + 8), Point(at + 0x10));
+                var eye = SplineAt(program, Track, place);
                 map.Camera[6] = 0; map.Camera[4] = 0; map.Up[2] = 0; map.Up[0] = 0; map.Up[1] = Signed(program, 0x80077f6c, 9);
                 map.Camera[0] = (short)(eye.X >> 16); map.Camera[2] = (short)-(short)(eye.Z >> 16); map.Camera[1] = (short)(eye.Y >> 16);
                 map.Camera[5] = (short)(map.Target[1] >> 12);
@@ -1036,12 +1038,18 @@ public static partial class WorldMapCutsceneRoutines
             }
             Expect(program, "flight init", (0x80078350, 0x24c6c5ac), (0x80078348, 0xa4400020), (0x8007837c, 0xac430054), (0x80078384, 0xac430058), (0x8007838c, 0xac43005c), (0x80078394, 0xac430060),
                 (0x8007839c, 0xac400050), (0x800783a0, 0xac430064), (0x800783a8, 0x24c6be28));
+            InitFocusSlot(map, slot, 0x80078378);
+            return 1;
+        }
+
+        internal static void InitFocusSlot(WorldMapCutscene map, WorldMapTaskSlot slot, long firstImmediate)
+        {
+            var program = map.Program;
             slot.Phase = 0;
             for (int word = 0; word < 4; word++) slot.Word(0x28 + word * 4, map.Focus[word]);
-            slot.Word(0x54, Signed(program, 0x80078378, 9)); slot.Word(0x58, Signed(program, 0x80078380, 9)); slot.Word(0x5c, Signed(program, 0x80078388, 9));
-            slot.Word(0x60, Signed(program, 0x80078390, 9)); slot.Word(0x50, 0); slot.Word(0x64, Signed(program, 0x80078398, 9));
+            slot.Word(0x54, Signed(program, firstImmediate, 9)); slot.Word(0x58, Signed(program, firstImmediate + 8, 9)); slot.Word(0x5c, Signed(program, firstImmediate + 16, 9));
+            slot.Word(0x60, Signed(program, firstImmediate + 24, 9)); slot.Word(0x50, 0); slot.Word(0x64, Signed(program, firstImmediate + 32, 9));
             for (int word = 0; word < 4; word++) map.Target[word] = slot.Word(0x28 + word * 4);
-            return 1;
         }
 
         public short Update(WorldMapCutscene map, WorldMapTaskSlot slot)
@@ -1055,19 +1063,7 @@ public static partial class WorldMapCutsceneRoutines
             var body = map.Instances[0];
             body.X = slot.Word(0x28) >> 12; body.Y = slot.Word(0x2c) >> 12; body.Z = slot.Word(0x30) >> 12; body.Moved = true;
             for (int word = 0; word < 4; word++) map.Target[word] = slot.Word(0x28 + word * 4);
-            slot.Word(0x50, (slot.Word(0x50) + slot.Word(0x54)) & 0xfff);
-            slot.Word(0x58, (slot.Word(0x58) + slot.Word(0x5c)) & 0xfff);
-            slot.Word(0x60, (slot.Word(0x60) + slot.Word(0x64)) & 0xfff);
-            var rotations = new BattlingMatrix[4];
-            BattlingMath.RotMatrixYXZ(0, (short)slot.Word(0x50), 0, ref rotations[0]);
-            BattlingMath.RotMatrixYXZ(0, (short)slot.Word(0x58), 0, ref rotations[1]);
-            BattlingMath.RotMatrixYXZ(0, (short)slot.Word(0x60), 0, ref rotations[2]);
-            BattlingMath.RotMatrixYXZ(0, 0, (short)slot.Word(0x60), ref rotations[3]);
-            foreach (var (store, instance, matrix) in Copies)
-            {
-                if ((program.Code(store) >> 26) != 0x2b || (program.Code(store) & 0xffff) != 0x20 + instance * 0x54) throw new InvalidDataException($"Unverified flight copy: {store:x8} holds {program.Code(store):x8}, not a store to instance {instance}'s rotation.");
-                var target = map.Instances[instance]; target.Rotation = rotations[matrix]; target.Turned = true;
-            }
+            TurnParts(map, slot, Copies, "flight");
             return 1;
         }
     }

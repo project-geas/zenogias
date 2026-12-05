@@ -11,6 +11,12 @@ public sealed class NameTable
     private readonly string?[] _entered=new string?[Slots];
     public string? Entered(int slot) => _entered[slot];
     public string Resolve(int slot,string installed) => _entered[slot]??installed;
+    public string ResolveCharacter(int slot,string[] kernelNames)
+    {
+        if((uint)slot<Slots && _entered[slot] is { Length: >0 } entered)return entered;
+        if((uint)slot<(uint)kernelNames.Length && !string.IsNullOrEmpty(kernelNames[slot]))return kernelNames[slot];
+        return $"CHAR{slot}";
+    }
     public void Enter(int slot,string name)
     {
         if((uint)slot>=Slots)throw new ArgumentOutOfRangeException(nameof(slot));

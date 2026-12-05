@@ -10,17 +10,17 @@ namespace Xeno.Tests.FieldVm;
 /// <summary>Runs retail_text_cases.py's frames (80034888 / 800345e0 in the sandbox) through FieldTextWindow.</summary>
 internal static class TextCases
 {
-    private sealed class Source(JsonElement font, byte[] system, byte[][] names, int[] party) : IFieldTextSource
+    internal sealed class Source(JsonElement font, byte[]? system = null, byte[][]? names = null, int[]? party = null) : IFieldTextSource
     {
-        public readonly byte[] System = system;
-        public readonly byte[][] Names = names;
+        public readonly byte[] System = system ?? [];
+        public readonly byte[][] Names = names ?? [];
         public int FontLead => font.GetProperty("lead").GetInt32();
         public int FontNarrow => font.GetProperty("narrow").GetInt32();
         public int FontTrail => font.GetProperty("trail").GetInt32();
         public int FontBase => font.GetProperty("base").GetInt32();
-        public TextCursor SystemMember(int member) => new(System, BitConverter.ToInt32(System, 4 + 4 * member));
-        public TextCursor Name(int slot) => new(Names[slot], 0);
-        public int PartyName(int code) => party[code - 0x80];
+        public TextCursor SystemMember(int member) => system == null ? throw new NotSupportedException() : new(System, XenoBinary.S32(System, 4 + 4 * member));
+        public TextCursor Name(int slot) => names == null ? throw new NotSupportedException() : new(Names[slot], 0);
+        public int PartyName(int code) => party == null ? throw new NotSupportedException() : party[code - 0x80];
         public int ItemName(int code) => throw new NotSupportedException();
         public ReadOnlySpan<byte> Glyph(int lead, int code) => throw new NotSupportedException();
     }

@@ -114,9 +114,7 @@ public sealed partial class BattleDeathblowDisplay
     {
         int row = _tables.GearRows[chain];
         var text = _name(28 + gear, row) ?? throw new InvalidDataException($"Gear {gear} has no Deathblow name {row} (800339c8).");
-        var strip = _strips[line / 2];
-        int width = LabelRaster.Render(_font, text, _disc, strip, StripWords, line & 1, StripWords * 4 - 12);
-        _vram.Write(StripX + StripWords * (line / 2), StripY, StripWords, Rows, strip);
+        int width = RenderStrip(line, text);
         int x = ((column + 1) * 0x10 + 0x86 + 4 * line) & 0xfffe, y = (0xc8 - 0x10 * line) & 0xfff8;
         int u = 0x78 * (line / 2) & 0xf8, w = width & 0xff;
         _labels.Add(Sprite(x, y, u, StripY, w, (line & 1) != 0 ? BattleHudLabels.OddClut : BattleHudLabels.EvenClut));

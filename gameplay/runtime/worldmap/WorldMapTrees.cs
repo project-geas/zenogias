@@ -60,18 +60,12 @@ public sealed class WorldMapTrees
     public IReadOnlyList<(short X, short Y, short Z)> Chunk(int chunk) => _chunks[chunk];
 
     /// <summary>The instruction words the constants are read from.</summary>
-    private static void Expect(WorldMapProgram program)
-    {
-        foreach (var (address, code) in new (long, uint)[]
-        {
-            (0x80086160, 0x2404ffe8), (0x80086164, 0x2402ffb8), (0x80086168, 0x24030018), (0x80086298, 0x0c012c63), (0x8008629c, 0x00042023),
-            (0x800862bc, 0x2a020010), (0x800863a0, 0x2a020005), (0x80099c44, 0x2a190200), (0x80099c6c, 0x2b0ec000), (0x80099c7c, 0x2b0e4000),
-            (0x80099cf8, 0x4a486012), (0x80099d74, 0x4a280030), (0x80099d90, 0x2f0f0140), (0x80099db4, 0x2f0f00d8), (0x80099de0, 0x2dd80e00),
-            (0x80099dfc, 0x4a180001), (0x80099e0c, 0x2df81000), (0x80085fa8, 0x240400f0), (0x80085fb0, 0x260501f0), (0x80086058, 0x2402002c),
-            (0x80072d84, 0x24040800), (0x80072d88, 0x24040b00), (0x80072d94, 0x0c0122ac), (0x80072d98, 0x24050e80),
-        })
-            if (program.Code(address) != code) throw new System.IO.InvalidDataException($"Unverified tree draw: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
-    }
+    private static void Expect(WorldMapProgram program) => program.Expect("tree draw",
+        (0x80086160, 0x2404ffe8), (0x80086164, 0x2402ffb8), (0x80086168, 0x24030018), (0x80086298, 0x0c012c63), (0x8008629c, 0x00042023),
+        (0x800862bc, 0x2a020010), (0x800863a0, 0x2a020005), (0x80099c44, 0x2a190200), (0x80099c6c, 0x2b0ec000), (0x80099c7c, 0x2b0e4000),
+        (0x80099cf8, 0x4a486012), (0x80099d74, 0x4a280030), (0x80099d90, 0x2f0f0140), (0x80099db4, 0x2f0f00d8), (0x80099de0, 0x2dd80e00),
+        (0x80099dfc, 0x4a180001), (0x80099e0c, 0x2df81000), (0x80085fa8, 0x240400f0), (0x80085fb0, 0x260501f0), (0x80086058, 0x2402002c),
+        (0x80072d84, 0x24040800), (0x80072d88, 0x24040b00), (0x80072d94, 0x0c0122ac), (0x80072d98, 0x24050e80));
 
     /// <summary>The depth cue the trees' fog reads: the set-up's 80072bb0 runs InitGeom's registers through SetFogNearFar(near,
     /// 0xe80, H) at 80072d94, near 0xb00 when the exit code 8009d7cc (the record's, 80071ccc) is 2, else 0x800.</summary>
@@ -94,7 +88,7 @@ public sealed class WorldMapTrees
         for (int row = 0; row < Window; row++)
             for (int column = 0; column < Window; column++)
             {
-                int cx = Mod(centre.X - 2 + column, record.ChunksX), cz = Mod(centre.Z - 2 + row, record.ChunksZ);
+                int cx = PsxMath.Mod(centre.X - 2 + column, record.ChunksX), cz = PsxMath.Mod(centre.Z - 2 + row, record.ChunksZ);
                 foreach (var tree in _chunks[cz * record.ChunksX + cx])
                 {
                     if (drawn >= Limit) break;
@@ -120,6 +114,4 @@ public sealed class WorldMapTrees
                 }
             }
     }
-
-    private static int Mod(int value, int size) => ((value % size) + size) % size;
 }

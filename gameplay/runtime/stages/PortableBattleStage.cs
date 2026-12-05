@@ -38,8 +38,7 @@ public sealed partial class PortableBattleStage : IDisposable
     private readonly List<MenuPacket> _hudPackets = new();
     private readonly PortableMenuFramePresenter _hudPresenter;
     private readonly Action<BattlePhase> _onFinished;
-    private readonly List<(int X, int Y, int W, int H)> _hudWrites = new();
-    private bool _hudWritesOverflow;
+    private readonly VramWriteTracker _hudWrites = new();
     private int _hudPage = -1;
     private readonly BattleCameraSubject[] _cameraSubjects = new BattleCameraSubject[BattleState.SlotCount];
     private int _framedMask = int.MinValue;
@@ -88,11 +87,7 @@ public sealed partial class PortableBattleStage : IDisposable
         _mount.Field.SetAffineTextures(320, 224);
         if (!_mount.Field.LoadField(doc, textures))
             throw new InvalidOperationException($"Failed to load portable battle arena for {field}.{formation}.");
-        _mount.Field.PresentationHz = 30f;
-        _mount.Field.SetColourDepth(5);
-        _mount.Field.PrepareEnvironment();
-        _mount.Field.MirrorView = XenoHandedness.MirrorView;
-        _mount.Field.CameraScriptMode = true;
+        PortableFieldStage.ConfigurePs1Stage(_mount.Field, 30f, cameraScriptMode: true, whiteAmbient: false);
 
         _vramPictures = new PortableVramPictures(_mount.Field, _arena.Textures);
 
@@ -126,45 +121,37 @@ public sealed partial class PortableBattleStage : IDisposable
         {
             Vram = Vram,
         };
-        Vram.Written += OnVramWrittenForHud;
+        Vram.Written += _hudWrites.Record;
 
         BindCombatantSprites();
         _sound?.EnterBattle();
         float battleFovDeg = 2f * MathF.Atan(112f / BattleCamera.ScreenDistance) * (180f / MathF.PI);
         _mount.Field.SetCameraPerspective(battleFovDeg, 0.05f, 2000f);
         StartCamera();
-        SyncCombatants();
-        SyncEffectTasks();
-        SyncGears();
-        SyncCamera();
+        SyncScene();
         PresentHud();
         PresentBattleDialogue();
         _mount.Field.AdvancePresentation();
         _mount.Field.CommitPresentationFrame();
     }
 
-    private void OnVramWrittenForHud(int x, int y, int width, int height)
+    private void SyncScene()
     {
-        if (_hudWrites.Count < 64) _hudWrites.Add((x, y, width, height));
-        else _hudWritesOverflow = true;
+        SyncCombatants();
+        SyncEffectTasks();
+        SyncGears();
+        SyncCamera();
     }
 
     private void OnBattleFade(int mode, int red, int green, int blue, int duration)
     {
         if (_battleFlashesDisabled && mode is 1 or 3) return;
-        var (blend, gain, alpha) = mode switch
-        {
-            0 => (PortableScreenBlend.Mix, 1f, 0.5f),
-            1 => (PortableScreenBlend.Add, 1f, 1f),
-            2 => (PortableScreenBlend.Subtract, 1f, 1f),
-            3 => (PortableScreenBlend.Add, 0.25f, 1f),
-            _ => (PortableScreenBlend.Mix, 1f, 1f),
-        };
+        var (blend, gain, alpha) = PortableFieldStage.ScreenBlend(mode);
         var color = new Rgba32(
-            (byte)Math.Clamp(red, 0, 255),
-            (byte)Math.Clamp(green, 0, 255),
-            (byte)Math.Clamp(blue, 0, 255),
-            (byte)Math.Clamp((int)MathF.Round(alpha * 255f), 0, 255));
+            PsxMath.ClipByte(red),
+            PsxMath.ClipByte(green),
+            PsxMath.ClipByte(blue),
+            PsxMath.ClipByte((int)MathF.Round(alpha * 255f)));
         _mount.Field.SetScreenColorEffect(color, Math.Max(1, duration), blend, false, gain, releaseWhenZero: true);
     }
 
@@ -195,18 +182,7 @@ public sealed partial class PortableBattleStage : IDisposable
             var fin = Encounter.State;
             if (fin.Queue.Requested == fin.Queue.Completed && !fin.Queue.Playback.AwaitingPlayback)
             {
-                if (fin.Phase == BattlePhase.Victory && !fin.Rewards.SilentResult)
-                {
-                    BeginVictoryResults();
-                    return;
-                }
-                if (fin.Phase == BattlePhase.Victory)
-                {
-                    Encounter.PrepareResults();
-                    Encounter.DeliverResults();
-                }
-                Encounter.FinalizeResults();
-                FinishBattle();
+                CompleteFinishedBattle(fin);
                 return;
             }
         }
@@ -216,10 +192,7 @@ public sealed partial class PortableBattleStage : IDisposable
             Encounter.AdvanceTick(1);
             Playback.Frame();
         }
-        SyncCombatants();
-        SyncEffectTasks();
-        SyncGears();
-        SyncCamera();
+        SyncScene();
         _vramPictures.Flush();
         PresentHud();
         PresentBattleDialogue();
@@ -229,20 +202,23 @@ public sealed partial class PortableBattleStage : IDisposable
         bool queueDone = st.Queue.Requested == st.Queue.Completed && !st.Queue.Playback.AwaitingPlayback;
         if (st.Cycle.Stage == TurnStage.Finished && queueDone
             && st.Phase is BattlePhase.Victory or BattlePhase.Defeat or BattlePhase.Escaped)
+            CompleteFinishedBattle(st);
+    }
+
+    private void CompleteFinishedBattle(BattleState state)
+    {
+        if (state.Phase == BattlePhase.Victory && !state.Rewards.SilentResult)
         {
-            if (st.Phase == BattlePhase.Victory && !st.Rewards.SilentResult)
-            {
-                BeginVictoryResults();
-                return;
-            }
-            if (st.Phase == BattlePhase.Victory)
-            {
-                Encounter.PrepareResults();
-                Encounter.DeliverResults();
-            }
-            Encounter.FinalizeResults();
-            FinishBattle();
+            BeginVictoryResults();
+            return;
         }
+        if (state.Phase == BattlePhase.Victory)
+        {
+            Encounter.PrepareResults();
+            Encounter.DeliverResults();
+        }
+        Encounter.FinalizeResults();
+        FinishBattle();
     }
 
     private void FinishBattle()
@@ -370,10 +346,7 @@ public sealed partial class PortableBattleStage : IDisposable
                 State: ringOpen ? 1 : 0,
                 Commanding: ringOpen);
         }
-        if (_hudWritesOverflow) _hudPresenter.Invalidate();
-        else foreach (var (x, y, w, h) in _hudWrites) _hudPresenter.Invalidate(x, y, w, h);
-        _hudWrites.Clear();
-        _hudWritesOverflow = false;
+        _hudWrites.Flush(_hudPresenter);
         var state = Encounter.State;
         BattleCommandArea? area = null;
         int slotTurn = state.Cycle.Slot;
@@ -408,8 +381,8 @@ public sealed partial class PortableBattleStage : IDisposable
         if (_disposed) return;
         _disposed = true;
         if (_world.Battle != null) _world.EndBattle();
-        Vram.Written -= OnVramWrittenForHud;
-        _dialogueVram.Written -= OnDialogueVramWritten;
+        Vram.Written -= _hudWrites.Record;
+        _dialogueVram.Written -= _dialogueWrites.Record;
         _dialoguePresenter.Dispose();
         _hudPresenter.Dispose();
         _vramPictures.Dispose();

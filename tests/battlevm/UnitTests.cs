@@ -41,36 +41,10 @@ internal static partial class UnitTests
         return new EnemyAiScript(file);
     }
 
-    private sealed class SilentHost : Xeno.Battle.IBattleEventHost
+    private sealed class SilentHost : Xeno.Battle.BattleEventHostBase
     {
         public int Faders;
-        public bool Dialogue(int actor, int message, int portrait, int flags) => true;
-        public void Fader(int frames, int mode, int red, int green, int blue) => Faders++;
-        public void GearAction(int gear, int targetMask, int action) { }
-        public void GearActionRetire() { }
-        public void GearAnimation(int gear, int targetMask, int animation) { }
-        public void ReturnDestination(int field, int yaw, int entry, int mode) { }
-        public void Movie(int mode, int file, int fade, int frames) { }
-        public void SceneShake(int x, int y, int z, int ticks) { }
-        public void Choreography(int handle, int clip) { }
-        public (int Resource, int Handle) BindChoreography(int participant, int asset) => (0, 0);
-        public void RemoveChoreography(int handle, int resource) { }
-        public void ResetCamera() { }
-        public void MusicFade(int volume, int ticks) { }
-        public void Sound(bool resident, int sound, int volume, int pan) { }
-        public void SoundVolume(bool resident, int sound, int volume) { }
-        public bool Mount() => true;
-        public void SpriteAnimation(int participant, int animation) { }
-        public void SpriteAnimationRestart(int participant) { }
-        public void SpritePlaybackReset(int participant) { }
-        public void SpriteTravel(int participant, int x, int y, int z, bool turn) { }
-        public void PrepareScriptedDamage(int target, int damageType) { }
-        public void SpriteAttack(int attacker, int target, int animation) { }
-        public void AbilityCast(int caster, int target, int ability) { }
-        public void PartyStatus(bool open) { }
-        public void ClearSpriteHighlights() { }
-        public void Voice(int set, int clip) { }
-        public void BattleRoutine9c0e0() { }
+        public override void Fader(int frames, int mode, int red, int green, int blue) => Faders++;
     }
 
     /// <summary>Scheduling: a call runs passes until OP22; OP2B waits its ticks; OP20 halts and a halted event refuses

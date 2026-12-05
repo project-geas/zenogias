@@ -124,10 +124,10 @@ public static class GearPackets
         public int Commands => (int)Word(0x14);
         public uint WorkSize => Word(0x30);
         public uint PacketSize => Word(0x34);
-        private uint Word(int at) => BinaryPrimitives.ReadUInt32LittleEndian(Model.AsSpan(Header + at));
-        public short S16(int at) => (uint)at + 2 <= (uint)Model.Length ? BinaryPrimitives.ReadInt16LittleEndian(Model.AsSpan(at)) : (short)0;
-        public ushort U16(int at) => (ushort)S16(at);
-        public uint U32(int at) => (uint)at + 4 <= (uint)Model.Length ? BinaryPrimitives.ReadUInt32LittleEndian(Model.AsSpan(at)) : 0;
+        private uint Word(int at) => XenoBinary.U32(Model, Header + at);
+        public short S16(int at) => XenoBinary.S16OrZero(Model, at);
+        public ushort U16(int at) => XenoBinary.U16OrZero(Model, at);
+        public uint U32(int at) => XenoBinary.U32OrZero(Model, at);
         public byte U8(int at) => (uint)at < (uint)Model.Length ? Model[at] : (byte)0;
     }
 
@@ -403,7 +403,7 @@ public static class GearPackets
     {
         var g = kernel.Gte; int h = obj.Header;
         short x0 = obj.S16(h + 0x20), y0 = obj.S16(h + 0x22), z0 = obj.S16(h + 0x24), x1 = obj.S16(h + 0x28), y1 = obj.S16(h + 0x2a), z1 = obj.S16(h + 0x2c);
-        static short Mid(short a, short b) { int d = b - a; return (short)(a + ((d + (int)((uint)d >> 31)) >> 1)); }
+        static short Mid(short a, short b) => (short)(a + PsxMath.Half(b - a));
         void V(int n, short x, short y, short z) { g.WriteData(n * 2, (ushort)x | (uint)(ushort)y << 16); g.WriteData(n * 2 + 1, (ushort)z); }
         bool Any()
         {
@@ -517,16 +517,43 @@ public static class GearPackets
             if (a1-- == 0) break;
             int cur = prim; prim = Next(d, prim); s3 += size;
             d.Vertex(0, prim, 0); d.Vertex(1, prim, 1); d.Vertex(2, prim, 2);
-            uint t1 = g.ReadData(12), t2 = g.ReadData(13), t3 = g.ReadData(14);
-            g.Command(0x4b400006);
-            if (!d.Bounds(t1, t2, t3)) continue;
-            int mac0 = (int)g.ReadData(24); g.Command(0x4b58002d);
+            if (!ProjectTriangle(d, out uint t1, out uint t2, out uint t3, out int mac0)) continue; g.Command(0x4b58002d);
             if (mac0 <= 0) continue;
             d.P.Put32(s3 + 8, t1); d.P.Put32(s3 + 8 + stride, t2); d.P.Put32(s3 + 8 + 2 * stride, t3);
             if (g.ReadData(7) == 0) continue;
             d.Link(s3, length);
         }
         d.Packet = s3 + size;
+    }
+
+    private static bool ProjectTriangle(Draw d, out uint t1, out uint t2, out uint t3, out int mac0)
+    {
+        var g = d.G;
+        t1 = g.ReadData(12); t2 = g.ReadData(13); t3 = g.ReadData(14);
+        g.Command(0x4b400006);
+        if (!d.Bounds(t1, t2, t3)) { mac0 = 0; return false; }
+        mac0 = (int)g.ReadData(24);
+        return true;
+    }
+
+    private static bool ProjectTriangleLit(Draw d, int s3, int off1, int off2)
+    {
+        if (!ProjectTriangle(d, out uint t1, out uint t2, out uint t3, out int mac0)) return false;
+        d.P.Put32(s3 + 8, t1); d.P.Put32(s3 + off1, t2);
+        if (mac0 <= 0) return false;
+        d.G.Command(0x4b58002d); d.P.Put32(s3 + off2, t3);
+        return d.G.ReadData(7) != 0;
+    }
+
+    private static bool ProjectQuad(Draw d, int cur, out uint t1, out uint t2, out uint t3, out uint t4)
+    {
+        var g = d.G;
+        g.Command(0x4b400006);
+        t1 = g.ReadData(12);
+        if ((int)g.ReadData(24) <= 0) { t2 = t3 = t4 = 0; return false; }
+        t2 = g.ReadData(13); d.Vertex(0, cur, 3); t3 = g.ReadData(14);
+        g.Command(0x4a180001); t4 = g.ReadData(14); g.Command(0x4b68002e);
+        return d.Bounds(t1, t2, t3, t4) && g.ReadData(7) != 0;
     }
 
     /// <summary>8002e274 (types 10..15): RTPT; NCLIP; MAC0 &gt; 0: RTPS of corner 3, AVSZ4; a corner on screen; OTZ 0 skips;
@@ -542,13 +569,7 @@ public static class GearPackets
             if (a1-- == 0) break;
             int cur = prim; prim = Next(d, prim); s3 += size;
             d.Vertex(1, prim, 1); d.Vertex(2, prim, 2);
-            g.Command(0x4b400006);
-            uint t1 = g.ReadData(12); int mac0 = (int)g.ReadData(24);
-            if (mac0 <= 0) continue;
-            uint t2 = g.ReadData(13); d.Vertex(0, cur, 3); uint t3 = g.ReadData(14);
-            g.Command(0x4a180001); uint t4 = g.ReadData(14); g.Command(0x4b68002e);
-            if (!d.Bounds(t1, t2, t3, t4)) continue;
-            if (g.ReadData(7) == 0) continue;
+            if (!ProjectQuad(d, cur, out uint t1, out uint t2, out uint t3, out uint t4)) continue;
             d.Link(s3, length);
             d.P.Put32(s3 + 8, t1); d.P.Put32(s3 + 8 + stride, t2); d.P.Put32(s3 + 8 + 2 * stride, t3); d.P.Put32(s3 + 8 + 3 * stride, t4);
         }
@@ -568,15 +589,7 @@ public static class GearPackets
             if (a1-- == 0) break;
             prim = Next(d, prim); s3 += 0x20; t9 += 8;
             d.Vertex(1, prim, 1); d.Vertex(2, prim, 2);
-            uint t1 = g.ReadData(12), t2 = g.ReadData(13), t3 = g.ReadData(14);
-            g.Command(0x4b400006);
-            if (!d.Bounds(t1, t2, t3)) continue;
-            int mac0 = (int)g.ReadData(24);
-            d.P.Put32(s3 + 8, t1); d.P.Put32(s3 + 0x10, t2);
-            if (mac0 <= 0) continue;
-            g.Command(0x4b58002d); d.P.Put32(s3 + 0x18, t3);
-            // f458: OTZ 0 skips (its delay slot's lwc2 of the normal is reloaded at the loop's top).
-            if (g.ReadData(7) == 0) continue;
+            if (!ProjectTriangleLit(d, s3, 0x10, 0x18)) continue;
             bool known = d.WorkVector(0, t9 - 8); g.Command(0x4ac8041e);
             d.Colour(s3 + 4, (uint)d.P.Bytes[s3 + 7] << 24, d.P.State[s3 + 7] == GearPacketMemory.Known, 2, known);
             d.Link(s3, 7);
@@ -597,10 +610,7 @@ public static class GearPackets
             if (a1-- == 0) break;
             prim = Next(d, prim); s3 += 0x14; a2 += 0xc;
             d.Vertex(1, prim, 1); d.Vertex(2, prim, 2);
-            uint t1 = g.ReadData(12), t2 = g.ReadData(13), t3 = g.ReadData(14);
-            g.Command(0x4b400006);
-            if (!d.Bounds(t1, t2, t3)) continue;
-            int mac0 = (int)g.ReadData(24);
+            if (!ProjectTriangle(d, out uint t1, out uint t2, out uint t3, out int mac0)) continue;
             d.P.Put32(s3 + 8, t1); g.Command(0x4b58002d); d.P.Put32(s3 + 0xc, t2); d.P.Put32(s3 + 0x10, t3);
             if (mac0 <= 0) continue;
             uint command = d.WorkWord(a2 - 0xc, out bool word); bool known = d.WorkVector(0, a2 - 8) && word; g.WriteData(6, command); g.Command(0x4b08041b);
@@ -621,14 +631,7 @@ public static class GearPackets
             g.Command(0x4a280030);
             if (a1-- == 0) break;
             int cur = prim; prim = Next(d, prim); s3 += 0x28;
-            uint t1 = g.ReadData(12), t2 = g.ReadData(13), t3 = g.ReadData(14);
-            g.Command(0x4b400006);
-            if (!d.Bounds(t1, t2, t3)) continue;
-            int mac0 = (int)g.ReadData(24);
-            d.P.Put32(s3 + 8, t1); d.P.Put32(s3 + 0x14, t2);
-            if (mac0 <= 0) continue;
-            g.Command(0x4b58002d); d.P.Put32(s3 + 0x20, t3);
-            if (g.ReadData(7) == 0) continue;
+            if (!ProjectTriangleLit(d, s3, 0x14, 0x20)) continue;
             d.Normal(0, cur, 0); d.Normal(1, cur, 1); d.Normal(2, cur, 2); g.Command(0x4ad80420);
             d.Colour(s3 + 4, (uint)d.P.Bytes[s3 + 7] << 24, d.P.State[s3 + 7] == GearPacketMemory.Known, 0);
             StoreFifo(d, 1, s3 + 0x10); StoreFifo(d, 2, s3 + 0x1c);
@@ -655,14 +658,7 @@ public static class GearPackets
             g.Command(0x4a280030);
             if (a1-- == 0) break;
             int cur = prim; prim = Next(d, prim); s7 += 4; s3 += 0x1c;
-            uint t1 = g.ReadData(12), t2 = g.ReadData(13), t3 = g.ReadData(14);
-            g.Command(0x4b400006);
-            if (!d.Bounds(t1, t2, t3)) continue;
-            int mac0 = (int)g.ReadData(24);
-            d.P.Put32(s3 + 8, t1); d.P.Put32(s3 + 0x10, t2);
-            if (mac0 <= 0) continue;
-            g.Command(0x4b58002d); d.P.Put32(s3 + 0x18, t3);
-            if (g.ReadData(7) == 0) continue;
+            if (!ProjectTriangleLit(d, s3, 0x10, 0x18)) continue;
             d.Normal(0, cur, 0); d.Normal(1, cur, 1); uint command = d.WorkWord(s7 - 4, out bool word); d.Normal(2, cur, 2);
             g.WriteData(6, command); g.RgbcKnown = word; g.Command(0x4b18043f);
             d.Colour(s3 + 4, command, word, 0, word); StoreFifo(d, 1, s3 + 0xc, word); StoreFifo(d, 2, s3 + 0x14, word);
@@ -684,13 +680,7 @@ public static class GearPackets
             if (a1-- == 0) break;
             int cur = prim; prim = Next(d, prim); s3 += 0x18;
             d.Vertex(1, prim, 1); d.Vertex(2, prim, 2); a2 += 0xc;
-            g.Command(0x4b400006);
-            uint t1 = g.ReadData(12); int mac0 = (int)g.ReadData(24);
-            if (mac0 <= 0) continue;
-            uint t2 = g.ReadData(13); d.Vertex(0, cur, 3); uint t3 = g.ReadData(14);
-            g.Command(0x4a180001); uint t4 = g.ReadData(14); g.Command(0x4b68002e);
-            if (!d.Bounds(t1, t2, t3, t4)) continue;
-            if (g.ReadData(7) == 0) continue;
+            if (!ProjectQuad(d, cur, out uint t1, out uint t2, out uint t3, out uint t4)) continue;
             uint command = d.WorkWord(a2 - 0xc, out bool word); bool known = d.WorkVector(0, a2 - 8) && word; g.WriteData(6, command); g.Command(0x4b08041b);
             d.P.Put32(s3 + 8, t1); d.P.Put32(s3 + 0xc, t2); d.P.Put32(s3 + 0x10, t3); d.P.Put32(s3 + 0x14, t4);
             d.Colour(s3 + 4, command, word, 2, known);
@@ -711,13 +701,7 @@ public static class GearPackets
             if (a1-- == 0) break;
             int cur = prim; prim = Next(d, prim); s3 += 0x28;
             d.Vertex(1, prim, 1); d.Vertex(2, prim, 2); t9 += 8;
-            g.Command(0x4b400006);
-            uint t1 = g.ReadData(12); int mac0 = (int)g.ReadData(24);
-            if (mac0 <= 0) continue;
-            uint t2 = g.ReadData(13); d.Vertex(0, cur, 3); uint t3 = g.ReadData(14);
-            g.Command(0x4a180001); uint t4 = g.ReadData(14); g.Command(0x4b68002e);
-            if (!d.Bounds(t1, t2, t3, t4)) continue;
-            if (g.ReadData(7) == 0) continue;
+            if (!ProjectQuad(d, cur, out uint t1, out uint t2, out uint t3, out uint t4)) continue;
             bool known = d.WorkVector(0, t9 - 8); g.Command(0x4ac8041e);
             d.P.Put32(s3 + 8, t1); d.P.Put32(s3 + 0x10, t2); d.P.Put32(s3 + 0x18, t3); d.P.Put32(s3 + 0x20, t4);
             d.Colour(s3 + 4, (uint)d.P.Bytes[s3 + 7] << 24, d.P.State[s3 + 7] == GearPacketMemory.Known, 2, known);
@@ -739,15 +723,7 @@ public static class GearPackets
             if (a1-- == 0) break;
             int cur = prim; prim = Next(d, prim); s3 += 0x20;
             d.Vertex(1, prim, 1); d.Vertex(2, prim, 2);
-            uint t1 = g.ReadData(12), t2 = g.ReadData(13), t3 = g.ReadData(14);
-            g.Command(0x4b400006);
-            if (!d.Bounds(t1, t2, t3)) continue;
-            int mac0 = (int)g.ReadData(24);
-            d.P.Put32(s3 + 8, t1); d.P.Put32(s3 + 0x10, t2);
-            if (mac0 <= 0) continue;
-            g.Command(0x4b58002d); d.P.Put32(s3 + 0x18, t3);
-            uint otz = g.ReadData(7);
-            if (otz == 0) continue;
+            if (!ProjectTriangleLit(d, s3, 0x10, 0x18)) continue;
             for (int k = 0; k < 3; k++)
             {
                 d.Normal(0, cur, k); g.Command(0x4a486012);

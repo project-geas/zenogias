@@ -357,7 +357,7 @@ internal static class UnitTests
 
     private sealed class MovieScreen : IFieldMovieScreen
     {
-        public int File = -1, Sector, First, Channel, Shown = -1; public bool Stopped, EndOfStream;
+        public int File = -1, Sector, First, Channel, Shown = -1; public bool Stopped, EndOfStream = false;
         public void Play(int file, int sector, int firstFrame, int audioChannel, FieldMovie request) { File = file; Sector = sector; First = firstFrame; Channel = audioChannel; Shown = -1; Stopped = false; }
         public int ShownFrame => Shown;
         public bool Ended => EndOfStream;

@@ -74,17 +74,14 @@ public sealed class WorldMapTerrainDraw
 
     private static void Expect(WorldMapProgram program)
     {
-        foreach (var (address, code) in new (long, uint)[]
-        {
+        program.Expect("terrain draw",
             (0x800984a4, 0x304207ff), (0x800984ac, 0x2442f000), (0x8009857c, 0x24420800), (0x800987c0, 0x4a480012), (0x80098960, 0x24030004),
             (0x800986f4, 0x28420400), (0x80098728, 0x2463b7a8), (0x800998cc, 0x2d3807fe), (0x80099910, 0x4a280030), (0x8009992c, 0x2f0f0140),
             (0x80099950, 0x2f0f00d8), (0x800999a0, 0x2db80f00), (0x800999ac, 0x4b400006), (0x800999c4, 0x2dd81000), (0x800999e8, 0x000e71c3),
             (0x80099a28, 0x3c0a0700), (0x80099770, 0x30621000), (0x80099794, 0x00031d43), (0x800997b0, 0x00021143), (0x800997c4, 0x24e70080),
             (0x800997dc, 0x258cff80), (0x80097934, 0x24060024), (0x8009793c, 0x24050080), (0x80097930, 0x24070007), (0x80097b1c, 0x24040001),
             (0x80097b48, 0x24100180), (0x80097b4c, 0x24130100), (0x80097a54, 0x240301e0), (0x80097ab4, 0x240201b0), (0x80097a84, 0x24060020),
-            (0x80099444, 0x2442f000), (0x80099460, 0x2442f000),
-        })
-            if (program.Code(address) != code) throw new System.IO.InvalidDataException($"Unverified terrain draw: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+            (0x80099444, 0x2442f000), (0x80099460, 0x2442f000));
     }
 
     /// <summary>The terrain matrix: CompMatrix(view 8009c808, 8009d534 = the base matrix 8009a180).</summary>
@@ -105,10 +102,10 @@ public sealed class WorldMapTerrainDraw
             mx[corner] = v.X; my[corner] = v.Y; mz[corner] = v.Z;
         }
         int outside = 0;
+        Span<int> d = stackalloc int[4];
         for (int plane = 0; plane < 4; plane++)
         {
             var (a, b) = _planes[plane];
-            Span<int> d = stackalloc int[4];
             for (int corner = 0; corner < 4; corner++)
                 d[corner] = plane < 2 ? unchecked(mx[corner] * a + mz[corner] * b) >> 12 : unchecked(my[corner] * a + mz[corner] * b) >> 12;
             // The edges 0-1, 1-3, 3-2 and 2-0 with both ends negative.
@@ -165,7 +162,7 @@ public sealed class WorldMapTerrainDraw
             {
                 int at = row * Window + column;
                 if (Chunks[at] == -1) continue;
-                int cx = Mod(centre.X - 2 + column, record.ChunksX), cz = Mod(centre.Z - 2 + row, record.ChunksZ);
+                int cx = PsxMath.Mod(centre.X - 2 + column, record.ChunksX), cz = PsxMath.Mod(centre.Z - 2 + row, record.ChunksZ);
                 var chunk = _map.TerrainChunk(cz * record.ChunksX + cx);
                 bool hidden = Tiles[at * 4] == -1 || Tiles[at * 4 + 1] == -1 || Tiles[at * 4 + 2] == -1 || Tiles[at * 4 + 3] == -1;
                 for (int tile = 0; tile < 4; tile++)
@@ -177,8 +174,6 @@ public sealed class WorldMapTerrainDraw
             }
         }
     }
-
-    private static int Mod(int value, int size) => ((value % size) + size) % size;
 
     /// <summary>80099708 and 8009980c over one tile's 9 x 9 words.</summary>
     private void Tile(ReadOnlySpan<byte> tile, int x0, int z0, int clock, int phase, GteMatrix matrix, int h, int offsetY, GteDepthCue cue, int[] vx, int[] vy, int[] vz, List<WorldMapTriangle> triangles)

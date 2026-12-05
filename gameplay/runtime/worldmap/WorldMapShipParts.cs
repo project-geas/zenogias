@@ -37,13 +37,10 @@ public sealed class WorldMapShipParts
     private static void Expect(WorldMapProgram program)
     {
         if (_verified) return;
-        foreach (var (address, code) in new (long, uint)[]
-        {
+        program.Expect("Yggdrasil parts task",
             (0x80090778, 0x2402_0040), (0x80090798, 0x2402_0003), (0x800907a0, 0x2402_0080), (0x80090828, 0x2402_0009), (0x8009083c, 0x2402_000a),
             (0x800908a0, 0x2442_0004), (0x800908a8, 0x2842_0011), (0x800908cc, 0x2842_0080), (0x80090928, 0x2442_fffc), (0x80090930, 0x2842_0070),
-            (0x800909a4, 0x0044_1021), (0x800909a8, 0x0065_1823), (0x80072804, 0x3c04_8009), (0x80072808, 0x2484_07c4), (0x80072810, 0x2405_0008),
-        })
-            if (program.Code(address) != code) throw new System.IO.InvalidDataException($"Unverified Yggdrasil parts task: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+            (0x800909a4, 0x0044_1021), (0x800909a8, 0x0065_1823), (0x80072804, 0x3c04_8009), (0x80072808, 0x2484_07c4), (0x80072810, 0x2405_0008));
         _verified = true;
     }
 

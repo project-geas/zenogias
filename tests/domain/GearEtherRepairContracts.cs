@@ -39,5 +39,5 @@ internal static class GearEtherRepairContracts
         if (world.RandomSeed != seed) throw new Exception("Gear kind 10 drew rand() for a loadout-7 caster.");
         Console.WriteLine($"GEAR_ETHER_REPAIR_PASS amount={packet.Amount}");
     }
-    private static void Check(CommandResult result) { if (!result.Succeeded) throw new Exception(result.Error); }
+    private static void Check(CommandResult result) => ContractHelpers.Check(result);
 }

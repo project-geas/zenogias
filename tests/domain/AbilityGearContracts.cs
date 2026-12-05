@@ -20,13 +20,8 @@ internal static class AbilityGearContracts
         var asked = spec[(split + 1)..].Split('.');
         int ability = int.Parse(asked[0], CultureInfo.InvariantCulture), variant = asked.Length > 1 ? int.Parse(asked[1], CultureInfo.InvariantCulture) : 0;
         var parts = spec[..split].Split(':');
-        int field = int.Parse(parts[0].Split('.')[0], CultureInfo.InvariantCulture), formation = int.Parse(parts[0].Split('.')[1], CultureInfo.InvariantCulture);
         using var disc = XenoDisc.OpenImage(image);
-        var world = DiscBattleContracts.Campaign(disc, parts, out _);
-        var row = BattleArenaSource.Formation(FieldArchive.Load(disc, field).Encounters, formation);
-        var arena = BattleArenaSource.Load(disc, row);
-        var encounter = BattleEncounter.FromDisc(world, disc, field, formation);
-        var playback = new Xeno.Battle.BattlePlayback(encounter, disc, new BattleFormation(row).EnemySet, arena.Configuration, world.NextRandom, Xeno.BattleEntryMode.Scripted);
+        var (world, _, playback, field, formation) = OpenPlayback(disc, parts);
         var gears = playback.Gears ?? throw new Exception("--ability-gear needs a mounted party slot 0.");
         string stop = ""; int frames = 0, seenFrames = 0; string? model = null; bool released = false;
         try
@@ -49,5 +44,16 @@ internal static class AbilityGearContracts
         catch (Xeno.Battle.GearProgramException error) { stop = error.Message; }
         Console.WriteLine($"ABILITY_GEAR battle={field}.{formation} ability={ability} frames={frames} gear_model={model ?? "-"} slot_0b_frames={seenFrames} released={(released ? 1 : 0)} stop=\"{stop}\"");
         world.EndBattle();
+    }
+
+    internal static (XenoWorld World, BattleEncounter Encounter, Xeno.Battle.BattlePlayback Playback, int Field, int Formation) OpenPlayback(XenoDisc disc, string[] parts)
+    {
+        int field = int.Parse(parts[0].Split('.')[0], CultureInfo.InvariantCulture), formation = int.Parse(parts[0].Split('.')[1], CultureInfo.InvariantCulture);
+        var world = DiscBattleContracts.Campaign(disc, parts, out _);
+        var row = BattleArenaSource.Formation(FieldArchive.Load(disc, field).Encounters, formation);
+        var arena = BattleArenaSource.Load(disc, row);
+        var encounter = BattleEncounter.FromDisc(world, disc, field, formation);
+        var playback = new Xeno.Battle.BattlePlayback(encounter, disc, new BattleFormation(row).EnemySet, arena.Configuration, world.NextRandom, Xeno.BattleEntryMode.Scripted);
+        return (world, encounter, playback, field, formation);
     }
 }

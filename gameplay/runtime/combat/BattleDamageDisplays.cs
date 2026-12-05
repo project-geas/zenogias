@@ -255,5 +255,5 @@ public sealed class BattleDamageDisplays : Xeno.Battle.IKernelUpdateObjects
     }
 
     /// <summary>80021ad8(c, d): c + d kept to 0..ffh.</summary>
-    private static byte Clamp(int value) => (byte)Math.Clamp(value, 0, 0xff);
+    private static byte Clamp(int value) => PsxMath.ClipByte(value);
 }

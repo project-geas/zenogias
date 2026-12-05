@@ -9,7 +9,7 @@ namespace Xeno.Tests.Domain;
 /// <summary>The native main menu against cases produced by the original routines (tests/validate_main_menu.py).</summary>
 internal static class MainMenuContracts
 {
-    private static void Require(bool condition,string message) { if(!condition)throw new Exception(message); }
+    private static void Require(bool condition,string message) => ContractHelpers.Require(condition,message);
     public static void Run(string file,string image)
     {
         using var fixture=JsonDocument.Parse(File.ReadAllText(file));var root=fixture.RootElement;int cases=0;

@@ -72,20 +72,19 @@ public static class MenuEquipScreen
     /// <summary>An opening or closing frame: the screen through the screen matrix with the top level's panels and gold.</summary>
     private static void Frame(MenuProgram program, MenuEquipView view, MenuOrderTable table, MenuScreenMatrix matrix, Shown parts, MenuEntry.Top? top)
     {
-        void Add(MenuPacket packet) => table.Add(Entry, packet);
-        var through = matrix.Through(Add);
+        var through = matrix.Through(table.AddElement);
         var status = view.Status;
         bool page = parts.Page && parts.Built;
         if (page) LabelStrips(program, view, through);
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        if (top is { } shown) MenuEntry.Panels(program, shown, Add);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        if (top is { } shown) MenuEntry.Panels(program, shown, table.AddElement);
         if (page)
         {
             MenuStatBlock.Draw(program, 0x80, 0x90, 0, status.Shown, status.Shown, through);
             MenuStatusScreen.EquipmentNames(program, status, 0x28, view.Page == 0 ? 5 : 9, 4, through);
         }
-        MenuEntry.Money(program, top, Add);
-        if (parts.Clock is { } ticks) MenuMainScreen.PlayTime(program, ticks, Add);
+        MenuEntry.Money(program, top, table.AddElement);
+        if (parts.Clock is { } ticks) MenuMainScreen.PlayTime(program, ticks, table.AddElement);
         if (parts.Rows && parts.Built)
         {
             Rows(view, through);
@@ -99,34 +98,33 @@ public static class MenuEquipScreen
         if (parts.Clock != null) windows.Add(MenuMainScreen.Windows[1]);
         if (parts.Rows && parts.Built) windows.AddRange(Windows(view.Page));
         MenuWindows.Link(program, table, windows, matrix);
-        MenuArcs.Dimmed(program, status.MainCursor, Add);
+        MenuArcs.Dimmed(program, status.MainCursor, table.AddElement);
         MenuMainScreen.Backdrop(table);
     }
 
     public static void Draw(MenuProgram program, MenuEquipView view, MenuOrderTable table)
     {
-        void Add(MenuPacket packet) => table.Add(Entry, packet);
         var status = view.Status;
-        LabelStrips(program, view, Add);
+        LabelStrips(program, view, table.AddElement);
         // 801e0c38: the open list unlinks the row cursor (work[428h]+140h).
-        if (!view.ListOpen) ListCursor(program, view.Page, view.Row, Add);
-        Add(MenuPacket.DrawMode(5, false, false, 0));
+        if (!view.ListOpen) ListCursor(program, view.Page, view.Row, table.AddElement);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
         // 801e087c: 801d8de4(member, 1, list open, ...) places the block at (80h, 90h) on the Equip screen; with the list open
         // it shows the snapshot's values against the previewed ones.
-        if (view.ListOpen) MenuStatBlock.Draw(program, 0x80, 0x90, 0, view.Before, status.Shown, Add, view.Compared);
-        else MenuStatBlock.Draw(program, 0x80, 0x90, 0, status.Shown, status.Shown, Add);
+        if (view.ListOpen) MenuStatBlock.Draw(program, 0x80, 0x90, 0, view.Before, status.Shown, table.AddElement, view.Compared);
+        else MenuStatBlock.Draw(program, 0x80, 0x90, 0, status.Shown, status.Shown, table.AddElement);
         // 801e06ac: 801d8ea4(member, page + 1): four rows at x 28h, rows from 801e9d88[5] (page 0) or [9] (page 1).
-        MenuStatusScreen.EquipmentNames(program, status, 0x28, view.Page == 0 ? 5 : 9, 4, Add);
+        MenuStatusScreen.EquipmentNames(program, status, 0x28, view.Page == 0 ? 5 : 9, 4, table.AddElement);
         // 801e0760: 801db0a8(cursor, top, 3, 0) while the list is open: glyph 15bh + phase at (a0h, 14h + dh*cursor).
-        if (view.ListOpen) program.Glyphs.Emit(Add, 0x15b + (((4 - view.ListTicks / 6) % 5 + 5) % 5), 0xa0, 0x14 + 0xd * view.Cursor);
-        Rows(view, Add);
-        MemberName(program, status, Add);
-        Description(view, Add);
-        Scrollbar(program, view.Top, view.Count, Add);
+        if (view.ListOpen) program.Glyphs.Emit(table.AddElement, 0x15b + PsxMath.Mod(4 - view.ListTicks / 6, 5), 0xa0, 0x14 + 0xd * view.Cursor);
+        Rows(view, table.AddElement);
+        MemberName(program, status, table.AddElement);
+        Description(view, table.AddElement);
+        Scrollbar(program, view.Top, view.Count, table.AddElement);
         // 801de350: 801d3488(1, member) — index 1 of 801ea16c.
-        MenuMarkers.Draw(program, 1, status.ListedMembers, Add);
+        MenuMarkers.Draw(program, 1, status.ListedMembers, table.AddElement);
         MenuWindows.Link(program, table, Windows(view.Page));
-        MenuArcs.Dimmed(program, status.MainCursor, Add);
+        MenuArcs.Dimmed(program, status.MainCursor, table.AddElement);
         MenuMainScreen.Backdrop(table);
     }
 
@@ -200,8 +198,7 @@ public static class MenuEquipScreen
         program.Glyphs.Emit(built.Add, 0x108, 0, 0, 0x800);
         int y = program.UHalf(0x801e9dbc + (uint)(page * 4 + row) * 4);
         var words = (uint[])built[0].Words.Clone();
-        static uint Point(int x, int y) => (uint)(ushort)x | (uint)(ushort)y << 16;
-        words[1] = Point(0x8c, y); words[3] = Point(0x9c, y); words[5] = Point(0x8c, y + 0x10); words[7] = Point(0x9c, y + 0x10);
+        words[1] = PsxMath.PackPoint(0x8c, y); words[3] = PsxMath.PackPoint(0x9c, y); words[5] = PsxMath.PackPoint(0x8c, y + 0x10); words[7] = PsxMath.PackPoint(0x9c, y + 0x10);
         add(new MenuPacket(words));
     }
 
@@ -237,8 +234,7 @@ public static class MenuEquipScreen
         var built = new List<MenuPacket>();
         program.Glyphs.Emit(built.Add, 0x107, x, y);
         var words = (uint[])built[0].Words.Clone();
-        static uint Point(int x, int y) => (uint)(ushort)x | (uint)(ushort)y << 16;
-        words[1] = Point(x, y); words[3] = Point(x + 8, y); words[5] = Point(x, y + height); words[7] = Point(x + 8, y + height);
+        words[1] = PsxMath.PackPoint(x, y); words[3] = PsxMath.PackPoint(x + 8, y); words[5] = PsxMath.PackPoint(x, y + height); words[7] = PsxMath.PackPoint(x + 8, y + height);
         add(new MenuPacket(words));
     }
 

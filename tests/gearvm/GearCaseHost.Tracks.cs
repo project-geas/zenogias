@@ -2,7 +2,6 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text.Json;
 using Xeno.Battle;
 
@@ -18,22 +17,10 @@ internal sealed partial class GearCaseHost
     private readonly Dictionary<uint, byte[]> _poses = new();
     private readonly Dictionary<byte[], uint> _poseAddress = new(ReferenceEqualityComparer.Instance);
 
-    private byte[]? TrackMemory(string key, uint address, int length, out int offset)
-    {
-        offset = 0; byte[]? found = null;
-        if (!Item.TryGetProperty(key, out var map)) return null;
-        foreach (var entry in map.EnumerateObject())
-        {
-            uint start = uint.Parse(entry.Name, NumberStyles.HexNumber); var data = Convert.FromHexString(entry.Value.GetString()!);
-            if (address >= start && address + length <= start + data.Length) { offset = (int)(address - start); found = data; }
-        }
-        return found;
-    }
-
     private byte[] PoseAt(uint address)
     {
         if (_poses.TryGetValue(address, out var pose)) return pose;
-        var block = TrackMemory("memory", address, 0x18, out int offset) ?? throw new GearProgramException($"case: no pose at {address:x8}");
+        var block = Block("memory", address, 0x18, out int offset) ?? throw new GearProgramException($"case: no pose at {address:x8}");
         pose = block[offset..]; _poses[address] = pose; _poseAddress[pose] = address; return pose;
     }
 
@@ -41,18 +28,18 @@ internal sealed partial class GearCaseHost
     {
         held = false;
         if (pose >= 0x40) throw new GearProgramException($"case: pose {pose:x2} is not from the rig's table");
-        var table = TrackMemory("memory", PoseTable + 4 + (uint)pose * 4, 4, out int at) ?? throw new GearProgramException($"case: pose table has no entry {pose}");
+        var table = Block("memory", PoseTable + 4 + (uint)pose * 4, 4, out int at) ?? throw new GearProgramException($"case: pose table has no entry {pose}");
         return PoseAt(BinaryPrimitives.ReadUInt32LittleEndian(table.AsSpan(at)));
     }
 
     partial void PrepareTracks(GearController controller, Xeno.Battle.GearVm vm)
     {
-        var header = TrackMemory("memory", PoolHeader, 8, out int h);
+        var header = Block("memory", PoolHeader, 8, out int h);
         if (header == null) return;
         _poolBase = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(h));
         int count = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(h + 6));
         var pool = new GearTrackPool(count) { Hint = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(h + 4)) };
-        var records = TrackMemory("memory", _poolBase, count * GearTrack.RecordSize, out int p)!;
+        var records = Block("memory", _poolBase, count * GearTrack.RecordSize, out int p)!;
         foreach (var t in pool.Tracks) Array.Copy(records, p + t.Index * GearTrack.RecordSize, t.Record, 0, GearTrack.RecordSize);
         vm.TrackPool = pool;
         var s = controller.Skeleton; var raw = Convert.FromHexString(Item.GetProperty("skel").GetString()!);
@@ -78,7 +65,7 @@ internal sealed partial class GearCaseHost
             BinaryPrimitives.WriteUInt32LittleEndian(controller.Record.AsSpan(0xa4), (uint)(address + controller.TimelineStart));
         }
         var pool = vm.TrackPool;
-        var expected = TrackMemory("recorded", _poolBase, pool.Tracks.Length * GearTrack.RecordSize, out int p)!;
+        var expected = Block("recorded", _poolBase, pool.Tracks.Length * GearTrack.RecordSize, out int p)!;
         foreach (var t in pool.Tracks)
         {
             var mine = (byte[])t.Record.Clone();
@@ -90,11 +77,11 @@ internal sealed partial class GearCaseHost
             for (int b = 0; b < GearTrack.RecordSize; b++)
                 if (mine[b] != expected[p + t.Index * GearTrack.RecordSize + b]) { differences.Add($"track {t.Index}+{b:x2} {mine[b]:x2}!={expected[p + t.Index * GearTrack.RecordSize + b]:x2}"); break; }
         }
-        var header = TrackMemory("recorded", PoolHeader, 8, out int h)!;
+        var header = Block("recorded", PoolHeader, 8, out int h)!;
         int hint = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(h + 4));
         if (hint != pool.Hint) differences.Add($"pool hint {pool.Hint}!={hint}");
         var s = controller.Skeleton;
-        var raw = TrackMemory("recorded", Skeleton, s.Count * GearSkeleton.RecordSize, out int k)!;
+        var raw = Block("recorded", Skeleton, s.Count * GearSkeleton.RecordSize, out int k)!;
         for (int r = 0; r < s.Count; r++)
             for (int channel = 0; channel < 3; channel++)
             {

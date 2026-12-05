@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
-using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Text.Json;
 
@@ -175,5 +174,5 @@ public static class BattleAttackRecord
         return (null, $"Unconverted attack result kind {kind}.");
     }
 
-    private static int U16(ReadOnlySpan<byte> data, int offset) => BinaryPrimitives.ReadUInt16LittleEndian(data[offset..]);
+    private static int U16(ReadOnlySpan<byte> data, int offset) => XenoBinary.U16(data, offset);
 }

@@ -152,7 +152,7 @@ public static class BattlingFighterContracts
         return gear;
     }
 
-    static void Schema(JsonElement names, IReadOnlyList<string> expected, string what)
+    internal static void Schema(JsonElement names, IReadOnlyList<string> expected, string what)
     {
         if (names.GetArrayLength()!=expected.Count) throw new Exception($"The exported {what} schema has {names.GetArrayLength()} fields, the contract {expected.Count}.");
         for (int index=0;index<expected.Count;index++)

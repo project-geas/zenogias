@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
-using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -47,8 +46,8 @@ public sealed class MenuTables
     private byte[] Table(int member) => XenoDisc.Unpack(_tables[member]);
     private static List<TextMessage> Messages(byte[] block) => XenoText.Messages(block);
     private static string Line(List<TextMessage> text, int index) => index < text.Count ? text[index].Text.Trim() : "";
-    private static ushort U16(byte[] data, int at) => BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(at));
-    private static uint U32(byte[] data, int at) => BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(at));
+    private static ushort U16(byte[] data, int at) => XenoBinary.U16(data, at);
+    private static uint U32(byte[] data, int at) => XenoBinary.U32(data, at);
     private uint Overlay32(long address) => U32(_overlay, (int)(address - Base));
     private ushort Overlay16(long address) => U16(_overlay, (int)(address - Base));
     private static InvalidDataException Unverified(string what) => new($"Unverified original {what}.");

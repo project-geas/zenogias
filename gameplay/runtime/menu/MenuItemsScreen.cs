@@ -66,18 +66,17 @@ public static class MenuItemsScreen
     /// build (<paramref name="built"/> false) only the top level's, with the top level's panels and gold.</summary>
     private static void Frame(MenuProgram program, MenuItemsView view, MenuOrderTable table, MenuScreenMatrix? matrix, bool built, MenuEntry.Top? top, bool listCursor)
     {
-        void Add(MenuPacket packet) => table.Add(Entry, packet);
         if (view.Description is { TargetRow: >= 0 } labels)
         {
             // 801d11f0 links the placed label slots in row order: the target (0..2) before the range (3..6).
-            Add(Label(program, labels.TargetRow, labels.TargetWidth));
-            Add(Label(program, labels.RangeRow, labels.RangeWidth));
+            table.AddElement(Label(program, labels.TargetRow, labels.TargetWidth));
+            table.AddElement(Label(program, labels.RangeRow, labels.RangeWidth));
         }
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        var through = matrix?.Through(Add) ?? Add;
-        if (top is { } shown) MenuEntry.Panels(program, shown, Add);
-        MenuEntry.Money(program, top, Add);
-        MenuMainScreen.PlayTime(program, view.PlayTicks, Add);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        var through = matrix?.Through(table.AddElement) ?? table.AddElement;
+        if (top is { } shown) MenuEntry.Panels(program, shown, table.AddElement);
+        MenuEntry.Money(program, top, table.AddElement);
+        MenuMainScreen.PlayTime(program, view.PlayTicks, table.AddElement);
         var windows = new System.Collections.Generic.List<MenuWindow>(top is { Gold: true } ? [MenuMainScreen.Windows[0]] : []);
         if (built)
         {
@@ -91,7 +90,7 @@ public static class MenuItemsScreen
         }
         else windows.Add(MenuMainScreen.Windows[1]);
         MenuWindows.Link(program, table, windows, matrix);
-        MenuArcs.Dimmed(program, view.MainCursor, Add);
+        MenuArcs.Dimmed(program, view.MainCursor, table.AddElement);
         MenuMainScreen.Backdrop(table);
     }
 
@@ -212,9 +211,5 @@ public static class MenuItemsScreen
     }
 
     /// <summary>The label texts of the Items entry (801ea548, eight bytes).</summary>
-    public static int[] LabelTextIds(MenuProgram program)
-    {
-        var ids = new int[Labels]; for (int i = 0; i < Labels; i++) ids[i] = program.Byte(LabelTexts + (uint)i);
-        return ids;
-    }
+    public static int[] LabelTextIds(MenuProgram program) => program.ByteArray(LabelTexts, Labels);
 }

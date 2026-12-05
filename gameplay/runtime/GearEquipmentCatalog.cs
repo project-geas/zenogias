@@ -67,16 +67,23 @@ public sealed partial class GearEquipmentCatalog
         var engine=Engines[gear.EngineId];gear.MaxFuel=engine.MaxFuel;gear.EngineOutput=engine.Output;gear.EngineScale=engine.Scale;
         gear.EngineResponse=gear.PowerScale=engine.Response;gear.Fuel=Math.Min(gear.Fuel,gear.MaxFuel);
         var armour=Armour[gear.ArmourId];gear.Armour=armour.Defence;gear.EtherDefence=armour.EtherDefence;
+        ApplyAccessories(gear,pilot,abilitiesMask:0xdb7f,includeEtherAmp:false,clearCommandOnlyIfHeld:false);
+        ApplyWeapons(gear);
+    }
+
+    private void ApplyAccessories(GearState gear,CharacterState pilot,int abilitiesMask,bool includeEtherAmp,bool clearCommandOnlyIfHeld)
+    {
         gear.ArmourBonus=gear.EtherDefenceBonus=gear.AccessoryWeight=gear.AbilityFlags=0;
         gear.AccuracyBonus=gear.PowerBonus=gear.Attribute4e=gear.SpecialOptions=0;
         gear.AilmentMask=gear.ElementFire=gear.ElementWater=gear.ElementWind=gear.ElementEarth=0;
         gear.Attribute54=gear.Attribute55=gear.Attribute56=gear.Attribute57=gear.Status7e=gear.Status82=0;
-        Array.Clear(gear.StatusDurations);gear.Status86&=0xf000;pilot.Abilities2&=0xdb7f;
+        Array.Clear(gear.StatusDurations);gear.Status86&=0xf000;pilot.Abilities2&=abilitiesMask;
         foreach(int id in gear.Accessories)
         {
             var part=Accessories[id];
             gear.ArmourBonus=unchecked((ushort)(gear.ArmourBonus+part.Defence));gear.EtherDefenceBonus=unchecked((ushort)(gear.EtherDefenceBonus+part.EtherDefence));
             gear.AccessoryWeight=unchecked((ushort)(gear.AccessoryWeight+part.Weight));gear.AccuracyBonus=unchecked((byte)(gear.AccuracyBonus+part.Accuracy));gear.PowerBonus=unchecked((byte)(gear.PowerBonus+part.Power));
+            if(includeEtherAmp)gear.Attribute54=unchecked((byte)(gear.Attribute54+part.EtherAmp));
             gear.ElementFire=unchecked((byte)(gear.ElementFire+part.Fire));gear.ElementWater=unchecked((byte)(gear.ElementWater+part.Water));
             gear.ElementWind=unchecked((byte)(gear.ElementWind+part.Wind));gear.ElementEarth=unchecked((byte)(gear.ElementEarth+part.Earth));
             switch(part.Effect)
@@ -98,7 +105,12 @@ public sealed partial class GearEquipmentCatalog
             }
         }
         gear.WeightPenalty=unchecked((byte)Math.Max(0,(gear.AccessoryWeight/120-gear.WeightCapacity)/2));
-        if(gear.SpecialOptions!=0)pilot.GearCommandFlags|=0x8000;else pilot.GearCommandFlags&=0x7fff;
+        if(gear.SpecialOptions!=0)pilot.GearCommandFlags|=0x8000;
+        else if(!clearCommandOnlyIfHeld || pilot.Gear.Id==gear.Id)pilot.GearCommandFlags&=0x7fff;
+    }
+
+    private void ApplyWeapons(GearState gear)
+    {
         var weapon=Weapons[gear.WeaponId];gear.PowerTrait0=weapon.PowerTrait;gear.WeaponStatusMask0=weapon.StatusMask;gear.WeaponAccuracy0=weapon.Accuracy;gear.WeaponStatusChance0=weapon.StatusChance;
         gear.WeaponFlags0=(byte)weapon.Flags;gear.WeaponFlags1=(byte)(weapon.Flags>>8);gear.WeaponFlags2=(byte)(weapon.Flags>>16);gear.WeaponFlags3=(byte)(weapon.Flags>>24);
         if(weapon.StatusChance==100)gear.Status86=(gear.Status86&0xfff)|weapon.StatusMask;

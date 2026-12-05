@@ -21,7 +21,7 @@ namespace Xeno.Tests.Domain;
 /// </summary>
 internal static class DiscBattleContracts
 {
-    private sealed class Host : Xeno.Battle.IBattleEventHost
+    private sealed class Host : Xeno.Battle.BattleEventHostBase
     {
         public Xeno.Battle.BattleEventInterpreter? Interpreter;
         public BattleCinematicState? State;
@@ -30,52 +30,39 @@ internal static class DiscBattleContracts
         public readonly System.Collections.Generic.SortedDictionary<string, int> Calls = new(StringComparer.Ordinal);
         private readonly System.Collections.Generic.List<(int Due, Action Done)> _pending = new();
         private int _frame, _dialogueOpen = -1;
-        private void Note(string name) { Calls[name] = Calls.GetValueOrDefault(name) + 1; if (Environment.GetEnvironmentVariable("XENO_EVENT_NOTES") == "1") Console.WriteLine($"EVENT_NOTE {_frame} {name}"); }
+        protected override void Note(string name) { Calls[name] = Calls.GetValueOrDefault(name) + 1; if (Environment.GetEnvironmentVariable("XENO_EVENT_NOTES") == "1") Console.WriteLine($"EVENT_NOTE {_frame} {name}"); }
         private void Later(Action done) => _pending.Add((_frame + 3, done));
         public void Frame() { _frame++; foreach (var (_, done) in _pending.Where(p => p.Due <= _frame).ToList()) done(); _pending.RemoveAll(p => p.Due <= _frame); }
-        public bool Dialogue(int actor, int message, int portrait, int flags)
+        public override bool Dialogue(int actor, int message, int portrait, int flags)
         {
             if (_dialogueOpen < 0) { Note("Dialogue"); _dialogueOpen = _frame; return false; }
             if (_frame - _dialogueOpen < DialogueFrames) return false;
             _dialogueOpen = -1; State!.Dialogue = Xeno.Battle.BattleEventInterpreter.DialogueDefaults; return true;
         }
-        public void Fader(int frames, int mode, int red, int green, int blue) => Note("Fader");
-        public void GearAction(int gear, int targetMask, int action)
+        public override void GearAction(int gear, int targetMask, int action)
         {
             Note("GearAction");
             if (Playback?.Gears != null) Playback.StartEventGearAction(gear, targetMask, action, () => Interpreter!.GearActionFinished(gear));
             else Later(() => Interpreter!.GearActionFinished(gear));
         }
-        public void GearActionRetire() { Note("GearActionRetire"); Playback?.RetireEventGearAction(); }
-        public void GearAnimation(int gear, int targetMask, int animation) { Note("GearAnimation"); Playback?.Gears?.Animate(gear, targetMask, animation); }
-        public void ReturnDestination(int field, int yaw, int entry, int mode) => Note("ReturnDestination");
-        public void Movie(int mode, int file, int fade, int frames) => Note("Movie");
-        public void SceneShake(int x, int y, int z, int ticks) => Note("SceneShake");
-        public void Choreography(int handle, int clip) { Note("Choreography"); Playback?.PlayChoreography(handle, clip); }
-        public (int Resource, int Handle) BindChoreography(int participant, int asset) { Note("BindChoreography"); return Playback?.BindChoreography(participant, asset) ?? (asset, participant); }
-        public void RemoveChoreography(int handle, int resource) { Note("RemoveChoreography"); Playback?.RemoveChoreography(handle); }
-        public void ResetCamera() => Note("ResetCamera");
-        public void MusicFade(int volume, int ticks) => Note("MusicFade");
-        public void Sound(bool resident, int sound, int volume, int pan) => Note("Sound");
-        public void SoundVolume(bool resident, int sound, int volume) => Note("SoundVolume");
+        public override void GearActionRetire() { Note("GearActionRetire"); Playback?.RetireEventGearAction(); }
+        public override void GearAnimation(int gear, int targetMask, int animation) { Note("GearAnimation"); Playback?.Gears?.Animate(gear, targetMask, animation); }
+        public override void Choreography(int handle, int clip) { Note("Choreography"); Playback?.PlayChoreography(handle, clip); }
+        public override (int Resource, int Handle) BindChoreography(int participant, int asset) { Note("BindChoreography"); return Playback?.BindChoreography(participant, asset) ?? (asset, participant); }
+        public override void RemoveChoreography(int handle, int resource) { Note("RemoveChoreography"); Playback?.RemoveChoreography(handle); }
         public BattleEncounter? Encounter;
-        public bool Mount() { if (!Encounter!.Mount(Playback)) return false; Note("Mount"); return true; }
-        public void SpriteAnimation(int participant, int animation) { Note("SpriteAnimation"); Playback?.StartEventAnimation(participant, animation, -1, () => Interpreter!.SpriteFinished(participant)); }
-        public void SpriteAnimationRestart(int participant) { Note("SpriteAnimationRestart"); Playback?.RestartEventAnimation(participant); }
-        public void SpritePlaybackReset(int participant) { Note("SpritePlaybackReset"); Playback?.ResetEventPlayback(participant); }
-        public void SpriteTravel(int participant, int x, int y, int z, bool turn) { Note("SpriteTravel"); Later(() => Interpreter!.SpriteFinished(participant)); }
-        public void PrepareScriptedDamage(int target, int damageType) { Note("PrepareScriptedDamage"); Playback?.PrepareEventDamage(target, damageType); }
-        public void SpriteAttack(int attacker, int target, int animation)
+        public override bool Mount() { if (!Encounter!.Mount(Playback)) return false; Note("Mount"); return true; }
+        public override void SpriteAnimation(int participant, int animation) { Note("SpriteAnimation"); Playback?.StartEventAnimation(participant, animation, -1, () => Interpreter!.SpriteFinished(participant)); }
+        public override void SpriteAnimationRestart(int participant) { Note("SpriteAnimationRestart"); Playback?.RestartEventAnimation(participant); }
+        public override void SpritePlaybackReset(int participant) { Note("SpritePlaybackReset"); Playback?.ResetEventPlayback(participant); }
+        public override void SpriteTravel(int participant, int x, int y, int z, bool turn) { Note("SpriteTravel"); Later(() => Interpreter!.SpriteFinished(participant)); }
+        public override void PrepareScriptedDamage(int target, int damageType) { Note("PrepareScriptedDamage"); Playback?.PrepareEventDamage(target, damageType); }
+        public override void SpriteAttack(int attacker, int target, int animation)
         {
             Note("SpriteAttack");
             if (Playback != null) Playback.StartEventAnimation(attacker, animation, target, () => Interpreter!.SpriteFinished(attacker));
             else Later(() => Interpreter!.SpriteFinished(attacker));
         }
-        public void AbilityCast(int caster, int target, int ability) => Note("AbilityCast");
-        public void PartyStatus(bool open) => Note("PartyStatus");
-        public void ClearSpriteHighlights() => Note("ClearSpriteHighlights");
-        public void Voice(int set, int clip) => Note("Voice");
-        public void BattleRoutine9c0e0() => Note("BattleRoutine9c0e0");
     }
 
     /// <summary>--battle-world: the save the campaign starts from (null: New Game).</summary>

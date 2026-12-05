@@ -31,14 +31,13 @@ public static class MenuPartyScreen
 
     public static void Draw(MenuProgram program, MenuPartyView view, MenuOrderTable table)
     {
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
         // 801c7a58 over its cursor records (work[428h]+140h + i): record 0 the cursor (801ca810: glyph 108h at half scale at
         // its place), record 1 the picked entry's mark, shown once an entry is picked (801cae88), at the picked place.
-        Add(MenuFileScreen.SmallCursor(program, view.Cursor, CursorX, CursorY));
-        if (view.Picked is { } picked) Add(MenuFileScreen.SmallCursor(program, picked, CursorX, CursorY));
+        table.AddElement(MenuFileScreen.SmallCursor(program, view.Cursor, CursorX, CursorY));
+        if (view.Picked is { } picked) table.AddElement(MenuFileScreen.SmallCursor(program, picked, CursorX, CursorY));
         // 801c83d0: the reserve blocks, then the party blocks.
-        for (int row = 0; row < ReserveRows; row++) if (row < view.Reserve.Length && view.Reserve[row] is { } member) Block(program, ReserveX, ReserveY, ReserveStride, row, member, Add);
-        for (int slot = 0; slot < 3; slot++) if (view.Party[slot] is { } member) Block(program, PartyX, PartyY, PartyStride, slot, member, Add);
+        for (int row = 0; row < ReserveRows; row++) if (row < view.Reserve.Length && view.Reserve[row] is { } member) Block(program, ReserveX, ReserveY, ReserveStride, row, member, table.AddElement);
+        for (int slot = 0; slot < 3; slot++) if (view.Party[slot] is { } member) Block(program, PartyX, PartyY, PartyStride, slot, member, table.AddElement);
         MenuWindows.Link(program, table, [Window]);
         MenuMainScreen.Backdrop(table);
     }
@@ -72,17 +71,8 @@ public static class MenuPartyScreen
 
     /// <summary>The digits of 801c969c (= 801c80b8) from <paramref name="first"/>, the non-blank ones as glyph = digit at
     /// x + 8 per position (or per digit drawn).</summary>
-    private static void Figure(MenuProgram program, uint value, int first, int count, int x, int y, bool byPosition, Action<MenuPacket> add)
-    {
-        Span<int> digits = stackalloc int[MainMenuPanel.NumberDigits]; MainMenuPanel.Number(value, digits);
-        int drawn = 0;
-        for (int i = 0; i < count; i++)
-        {
-            int digit = digits[first + i]; if (digit == MainMenuPanel.Blank) continue;
-            program.Glyphs.Emit(add, digit, x + 8 * (byPosition ? i : drawn), y);
-            drawn++;
-        }
-    }
+    private static void Figure(MenuProgram program, uint value, int first, int count, int x, int y, bool byPosition, Action<MenuPacket> add) =>
+        MenuCharacterPage.Figure(program, value, first, count, x, y, byPosition, add);
 
     /// <summary>A cursor place: the party slots 0..2, the reserve rows from 3 (801ca810's index, (side ? 3 : 0) + row).</summary>
     public static int Place(PartySide side, int row) => (side == PartySide.Reserve ? 3 : 0) + row;

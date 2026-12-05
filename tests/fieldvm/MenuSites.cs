@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
-using System.Buffers.Binary;
 using System.Collections.Generic;
 using Xeno.Disc;
 using Xeno.Field;
@@ -22,26 +21,34 @@ internal static class MenuSites
                 for (int slot = 0; slot < FieldScript.SlotsPerActor; slot++)
                 {
                     if (script.Entry(actor, slot) == 0) continue;
-                    var seen = new HashSet<int>(); var pending = new Stack<int>(); pending.Push(script.Entry(actor, slot));
-                    while (pending.Count > 0)
+                    WalkSlot(code, script.Entry(actor, slot), new HashSet<int>(), (bytes, pc, instruction) =>
                     {
-                        int pc = pending.Pop();
-                        while ((uint)pc < (uint)code.Length && seen.Add(pc))
-                        {
-                            FieldInstruction instruction; try { instruction = FieldOpcodes.Decode(code, pc); } catch { break; }
-                            if (instruction.Opcode.Code == opcode)
-                            {
-                                string operand = instruction.Next - pc >= 4 ? $" operand={BinaryPrimitives.ReadUInt16LittleEndian(code[(pc + 2)..]):x4}" : "";
-                                Console.WriteLine($"MENU_SITE {disc.DiscNumber}:{index} actor={actor} slot={slot} pc={pc:x4}{operand} bytes={FieldOpcodes.Bytes(code, pc, instruction.Next - pc)}");
-                            }
-                            var flow = instruction.Opcode.Flow;
-                            if (flow is OpcodeFlow.Jump or OpcodeFlow.Branch or OpcodeFlow.Call) pending.Push(FieldOpcodes.Target(code, instruction));
-                            if (flow is OpcodeFlow.Jump or OpcodeFlow.Return or OpcodeFlow.Stop) break;
-                            pc = instruction.Next;
-                        }
-                    }
+                        if (instruction.Opcode.Code != opcode) return;
+                        string operand = instruction.Next - pc >= 4 ? $" operand={XenoBinary.U16(bytes, pc + 2):x4}" : "";
+                        Console.WriteLine($"MENU_SITE {disc.DiscNumber}:{index} actor={actor} slot={slot} pc={pc:x4}{operand} bytes={FieldOpcodes.Bytes(bytes, pc, instruction.Next - pc)}");
+                    });
                 }
         }
         return 0;
+    }
+
+    internal delegate void SlotVisitor(ReadOnlySpan<byte> code, int pc, FieldInstruction instruction);
+
+    internal static void WalkSlot(ReadOnlySpan<byte> code, int entry, HashSet<int> seen, SlotVisitor visit)
+    {
+        var pending = new Stack<int>(); pending.Push(entry);
+        while (pending.Count > 0)
+        {
+            int pc = pending.Pop();
+            while ((uint)pc < (uint)code.Length && seen.Add(pc))
+            {
+                FieldInstruction instruction; try { instruction = FieldOpcodes.Decode(code, pc); } catch { break; }
+                visit(code, pc, instruction);
+                var flow = instruction.Opcode.Flow;
+                if (flow is OpcodeFlow.Jump or OpcodeFlow.Branch or OpcodeFlow.Call) pending.Push(FieldOpcodes.Target(code, instruction));
+                if (flow is OpcodeFlow.Jump or OpcodeFlow.Return or OpcodeFlow.Stop) break;
+                pc = instruction.Next;
+            }
+        }
     }
 }

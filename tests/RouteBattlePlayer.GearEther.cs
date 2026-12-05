@@ -16,6 +16,14 @@ public sealed partial class RouteBattlePlayer
     /// learned Gear repair Ether is kept (--ether-reserve-heals). A cast that shows no positive damage twice retires that
     /// Ether for the encounter.
     /// </summary>
+    private static int GearRepairReserve(BattleEncounter encounter)
+    {
+        var techniques = encounter.Techniques; int reserve = int.MaxValue;
+        for (int ability = 0; ability < techniques.Length; ability++)
+            if (techniques[ability] is { } t && encounter.TechniqueAvailable(ability) && HealingEther(t) && encounter.TechniqueRepairsGear(ability)) reserve = System.Math.Min(reserve, t.Cost);
+        return reserve == int.MaxValue ? 0 : reserve * EtherReserveHeals;
+    }
+
     private bool TryGearEther(BattleEncounter encounter, BattleParticipant actor, string who)
     {
         var state = encounter.State;
@@ -28,10 +36,7 @@ public sealed partial class RouteBattlePlayer
             resisting++; if (target < 0 || slot == state.SelectedTarget) target = slot;
         }
         if (target < 0) return false;
-        var techniques = encounter.Techniques; int reserve = int.MaxValue;
-        for (int ability = 0; ability < techniques.Length; ability++)
-            if (techniques[ability] is { } t && encounter.TechniqueAvailable(ability) && HealingEther(t) && encounter.TechniqueRepairsGear(ability)) reserve = System.Math.Min(reserve, t.Cost);
-        reserve = reserve == int.MaxValue ? 0 : reserve * EtherReserveHeals;
+        var techniques = encounter.Techniques; int reserve = GearRepairReserve(encounter);
         int single = -1, group = -1;
         for (int ability = 0; ability < techniques.Length; ability++)
         {
@@ -80,10 +85,7 @@ public sealed partial class RouteBattlePlayer
                 double seen = _gearFeedback.Dealt(actor.Slot, table[3 + (tier - 1) * 3 + strength - 1].DamageRecord);
                 if (seen >= 0) rate = System.Math.Max(rate, (seen + tier * basic) / (tier + 1));
             }
-        var techniques = encounter.Techniques; int reserve = int.MaxValue;
-        for (int ability = 0; ability < techniques.Length; ability++)
-            if (techniques[ability] is { } t && encounter.TechniqueAvailable(ability) && HealingEther(t) && encounter.TechniqueRepairsGear(ability)) reserve = System.Math.Min(reserve, t.Cost);
-        reserve = reserve == int.MaxValue ? 0 : reserve * EtherReserveHeals;
+        var techniques = encounter.Techniques; int reserve = GearRepairReserve(encounter);
         int chosen = -1; double best = rate;
         for (int ability = 0; ability < techniques.Length; ability++)
         {

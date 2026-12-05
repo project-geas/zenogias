@@ -27,21 +27,9 @@ internal static class EventDisassembly
                 int start = program.Entry(actor, entry);
                 if (start >= code.Length) continue;
                 Console.WriteLine($"actor {actor} entry {entry} -> {start:x4}");
-                var pending = new Stack<int>(); pending.Push(start);
-                while (pending.Count > 0)
-                {
-                    int pc = pending.Pop();
-                    while (pc >= 0 && pc < code.Length && seen.Add(pc))
-                    {
-                        int op = code[pc]; var info = BattleEventOpcodes.Find(op);
-                        if (info is null || info.Length == 0 || pc + info.Length > code.Length) { Console.WriteLine($"  {pc:x4}: {op:x2} (length not established)"); break; }
-                        Console.WriteLine($"  {pc:x4}: {op:x2} {Convert.ToHexString(code.Slice(pc + 1, info.Length - 1)).ToLowerInvariant()}  [{info.Function:x8}]");
-                        if (op == 0) break;
-                        if (op == 1) { pc = code[pc + 1] | code[pc + 2] << 8; continue; }
-                        if (op == 2) pending.Push(code[pc + 6] | code[pc + 7] << 8);
-                        pc += info.Length;
-                    }
-                }
+                EventScanner.WalkRoutine(code, start, seen,
+                    (bytes, pc, info) => Console.WriteLine($"  {pc:x4}: {info.Code:x2} {Convert.ToHexString(bytes.Slice(pc + 1, info.Length - 1)).ToLowerInvariant()}  [{info.Function:x8}]"),
+                    (pc, op) => Console.WriteLine($"  {pc:x4}: {op:x2} (length not established)"));
             }
         return 0;
     }

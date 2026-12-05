@@ -54,8 +54,8 @@ public static class XenoSaveRecord
             default: throw new ArgumentOutOfRangeException(nameof(encoding));
         }
     }
-    private static ushort U16(ReadOnlySpan<byte> record, int at) => BinaryPrimitives.ReadUInt16LittleEndian(record[at..]);
-    private static void W16(Span<byte> record, int at, int value) => BinaryPrimitives.WriteUInt16LittleEndian(record[at..], unchecked((ushort)value));
+    private static ushort U16(ReadOnlySpan<byte> record, int at) => XenoBinary.U16(record, at);
+    private static void W16(Span<byte> record, int at, int value) => XenoBinary.Set16(record, at, value);
 
     private static void WriteGear(Span<byte> record, CharacterState holder, int id)
     {

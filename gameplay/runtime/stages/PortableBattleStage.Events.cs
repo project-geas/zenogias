@@ -24,8 +24,7 @@ public sealed partial class PortableBattleStage
     private readonly FieldDialogueWindows _dialogueWindows = new();
     private readonly FieldWindowFrame _dialogueFrame = new();
     private readonly FieldScriptEntity _dialogueOwner = new();
-    private readonly List<(int X, int Y, int W, int H)> _dialogueWrites = new();
-    private bool _dialogueWritesOverflow;
+    private readonly VramWriteTracker _dialogueWrites = new();
     private FieldTextSource _textSource = null!;
     private FieldWindowPackets _windowPackets = null!;
     private PortableMenuFramePresenter _dialoguePresenter = null!;
@@ -52,23 +51,10 @@ public sealed partial class PortableBattleStage
         {
             Vram = _dialogueVram,
         };
-        _dialogueVram.Written += OnDialogueVramWritten;
+        _dialogueVram.Written += _dialogueWrites.Record;
     }
 
-    private string ResolveBattleCharacterName(int slot)
-    {
-        if ((uint)slot < NameTable.Slots && _world.Names.Entered(slot) is { Length: > 0 } entered)
-            return entered;
-        if ((uint)slot < (uint)_kernelNames.Length && !string.IsNullOrEmpty(_kernelNames[slot]))
-            return _kernelNames[slot];
-        return $"CHAR{slot}";
-    }
-
-    private void OnDialogueVramWritten(int x, int y, int width, int height)
-    {
-        if (_dialogueWrites.Count < 64) _dialogueWrites.Add((x, y, width, height));
-        else _dialogueWritesOverflow = true;
-    }
+    private string ResolveBattleCharacterName(int slot) => _world.Names.ResolveCharacter(slot, _kernelNames);
 
     private void PresentBattleDialogue()
     {
@@ -84,19 +70,13 @@ public sealed partial class PortableBattleStage
         foreach (var (x, y, width, height, words) in _dialogueFrame.Uploads)
             _dialogueVram.Write(x, y, width, height, words);
 
-        if (_dialogueWritesOverflow)
-            _dialoguePresenter.Invalidate();
-        else
-            foreach (var (x, y, w, h) in _dialogueWrites)
-                _dialoguePresenter.Invalidate(x, y, w, h);
-        _dialogueWrites.Clear();
-        _dialogueWritesOverflow = false;
+        _dialogueWrites.Flush(_dialoguePresenter);
         _dialoguePresenter.Present(_dialogueFrame.Drawn());
     }
 
-    private sealed class BattleEventHost(PortableBattleStage stage) : IBattleEventHost
+    private sealed class BattleEventHost(PortableBattleStage stage) : BattleEventHostBase
     {
-        public bool Dialogue(int actor, int message, int portrait, int flags)
+        public override bool Dialogue(int actor, int message, int portrait, int flags)
         {
             if (!stage._eventDialogueOpen)
             {
@@ -157,13 +137,13 @@ public sealed partial class PortableBattleStage
             return true;
         }
 
-        public void Fader(int frames, int mode, int red, int green, int blue)
+        public override void Fader(int frames, int mode, int red, int green, int blue)
         {
             if (stage.Playback.Vm.FaderHeld) return;
             stage.OnBattleFade(mode, red, green, blue, Math.Max(1, frames * 2));
         }
 
-        public void GearAction(int gear, int targetMask, int action)
+        public override void GearAction(int gear, int targetMask, int action)
         {
             if (stage.Playback.Gears is { } gears && (uint)gear < (uint)gears.Controllers.Length && gears.Controllers[gear] != null)
                 stage.Playback.StartEventGearAction(gear, targetMask, action, () => stage.Encounter.Event?.GearActionFinished(gear));
@@ -171,45 +151,27 @@ public sealed partial class PortableBattleStage
                 stage.Encounter.Event?.GearActionFinished(gear);
         }
 
-        public void GearActionRetire() => stage.Playback.RetireEventGearAction();
-        public void GearAnimation(int gear, int targetMask, int animation) =>
+        public override void GearActionRetire() => stage.Playback.RetireEventGearAction();
+        public override void GearAnimation(int gear, int targetMask, int animation) =>
             stage.Playback.GearAnimation(gear, targetMask, animation);
 
-        public void ReturnDestination(int field, int yaw, int entry, int mode) =>
+        public override void ReturnDestination(int field, int yaw, int entry, int mode) =>
             stage.ReturnField = (field, entry);
 
-        public void Movie(int mode, int file, int fade, int frames) =>
+        public override void Movie(int mode, int file, int fade, int frames) =>
             stage.ReturnMovie = file;
 
-        public void SceneShake(int x, int y, int z, int ticks) { }
-        public void Choreography(int handle, int clip) { }
-        public (int Resource, int Handle) BindChoreography(int participant, int asset) => (0, 0);
-        public void RemoveChoreography(int handle, int resource) { }
-        public void ResetCamera() { }
-        public void MusicFade(int volume, int ticks) => stage._sound?.FadeMusic(volume, ticks);
-        public void Sound(bool resident, int sound, int volume, int pan) { }
-        public void SoundVolume(bool resident, int sound, int volume) { }
+        public override (int Resource, int Handle) BindChoreography(int participant, int asset) => (0, 0);
+        public override void MusicFade(int volume, int ticks) => stage._sound?.FadeMusic(volume, ticks);
+        public override bool Mount() => stage.Encounter.Mount(stage.Playback);
 
-        public bool Mount() => stage.Encounter.Mount(stage.Playback);
-
-        public void SpriteAnimation(int participant, int animation) { }
-        public void SpriteAnimationRestart(int participant) { }
-        public void SpritePlaybackReset(int participant) { }
-
-        public void SpriteTravel(int participant, int x, int y, int z, bool turn) =>
+        public override void SpriteTravel(int participant, int x, int y, int z, bool turn) =>
             stage.Encounter.Event?.SpriteFinished(participant);
 
-        public void PrepareScriptedDamage(int target, int damageType) { }
-
-        public void SpriteAttack(int attacker, int target, int animation) =>
+        public override void SpriteAttack(int attacker, int target, int animation) =>
             stage.Encounter.Event?.SpriteFinished(attacker);
 
-        public void AbilityCast(int caster, int target, int ability) =>
+        public override void AbilityCast(int caster, int target, int ability) =>
             stage.Encounter.Event?.SpriteFinished(caster);
-
-        public void PartyStatus(bool open) { }
-        public void ClearSpriteHighlights() { }
-        public void Voice(int set, int clip) { }
-        public void BattleRoutine9c0e0() { }
     }
 }

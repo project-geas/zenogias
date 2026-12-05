@@ -50,7 +50,7 @@ internal static class WorldMapSeaObjectsContracts
         return Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant()[..16];
     }
 
-    private static int[] Ints(JsonElement row, string key) => row.GetProperty(key).EnumerateArray().Select(v => v.GetInt32()).ToArray();
+    private static int[] Ints(JsonElement row, string key) => ContractHelpers.Ints(row, key);
 
     private static int _calls, _departureCalls;
 

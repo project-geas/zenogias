@@ -37,8 +37,7 @@ public sealed class WorldMapClouds
     public static void Expect(WorldMapProgram program)
     {
         if (_verified) return;
-        foreach (var (address, code) in new (long, uint)[]
-        {
+        program.Expect("cloud routine",
             // 800863e0: the grid, the offsets 8009af30 / 8009af38, the height draw.
             (0x8008643c, 0x0014b2c0), (0x80086440, 0x0012aac0), (0x80086454, 0x8c22af30), (0x80086470, 0x8c22af38), (0x80086484, 0x0c00fe8e),
             (0x8008648c, 0x00021283), (0x80086494, 0x000210c0), (0x80086498, 0x2442fe00), (0x800864a4, 0x2a020050), (0x800864b4, 0x2a420004),
@@ -53,9 +52,7 @@ public sealed class WorldMapClouds
             (0x800869b4, 0x24c40400), (0x80086a24, 0x2484fe97), (0x80086a58, 0x24840169), (0x80086ac4, 0x3c157f85), (0x80086ac8, 0x36b5e000),
             (0x80086b1c, 0x284200f1), (0x80086e5c, 0x28620581), (0x80086e64, 0x28620401), (0x80087000, 0x28a20d01), (0x80087094, 0x28630b01),
             (0x80086f38, 0x2c420140), (0x80086f74, 0x2c4200d8), (0x8008735c, 0x24c60180), (0x80087360, 0x24e7fe80), (0x8008744c, 0x24a50060),
-            (0x8008745c, 0x2484ffa0), (0x800876d0, 0x2a620050),
-        })
-            if (program.Code(address) != code) throw new System.IO.InvalidDataException($"Unverified cloud routine: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+            (0x8008745c, 0x2484ffa0), (0x800876d0, 0x2a620050));
         _verified = true;
     }
 
@@ -140,7 +137,7 @@ public sealed class WorldMapClouds
             if (dz < -0x1000) dz += 0x2000; else if (dz >= 0x1000) dz -= 0x2000;
             dz = -dz;
             int place = (dz - eyeZ) << 16 | (dx - eyeX) & 0xffff;
-            if (NormalClip(place, right, 0) > 0 || NormalClip(0, left, place) > 0) continue;
+            if (BattlingMath.NormalClip(place, right, 0) > 0 || BattlingMath.NormalClip(0, left, place) > 0) continue;
             var moved = BattlingMath.ApplyShort(rotation, dx, Y[cloud] >> 12, dz, false);
             var matrix = new GteMatrix(composite.M00, composite.M01, composite.M02, composite.M10, composite.M11, composite.M12, composite.M20, composite.M21, composite.M22,
                 unchecked(view.Tx + moved.X), unchecked(view.Ty + moved.Y), unchecked(view.Tz + moved.Z));
@@ -217,12 +214,4 @@ public sealed class WorldMapClouds
 
     private static GteProjection Project(in GteMatrix matrix, (int X, int Y, int Z) vector, int h, int offsetY, GteDepthCue cue)
         => FieldProjection.Rtps(matrix, vector, h, WorldMapParticleDraw.OffsetX, offsetY, cue);
-
-    /// <summary>NCLIP of three packed screen points (y &lt;&lt; 16 | x, s16 halves): MAC0, 32 bits.</summary>
-    private static int NormalClip(int a, int b, int c)
-    {
-        long x0 = (short)a, y0 = (short)(a >> 16), x1 = (short)b, y1 = (short)(b >> 16), x2 = (short)c, y2 = (short)(c >> 16);
-        return unchecked((int)(x0 * y1 + x1 * y2 + x2 * y0 - x0 * y2 - x1 * y0 - x2 * y1));
-    }
-
 }

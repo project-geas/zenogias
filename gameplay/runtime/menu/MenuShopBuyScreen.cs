@@ -58,16 +58,15 @@ public static class MenuShopBuyScreen
         const int Portraits = 11, Build = 1;
         var matrix = MenuEntry.Matrix(frame, Build);
         if (frame >= EntryFrames) { Draw(program, view, table); return true; }
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
-        Add(MenuPacket.DrawMode(5, false, false, 0));
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
         if (frame >= Build)
         {
-            var through = matrix.Through(Add);
+            var through = matrix.Through(table.AddElement);
             ListCursor(program, view.Cursor, 0, through);
-            List(program, view, through, portraitsBelow: Math.Min(frame, Portraits), panel: frame > Portraits, gold: false, portraits: Add);
+            List(program, view, through, portraitsBelow: Math.Min(frame, Portraits), panel: frame > Portraits, gold: false, portraits: table.AddElement);
             ScrollBar(program, view.Count, view.Scroll, through);
         }
-        MenuMainScreen.Arc(program, MenuShopScreen.Buy, packet => Add(MenuArcs.Faded(packet, 0x20)), 3, MenuShopScreen.ArcTable);
+        MenuMainScreen.Arc(program, MenuShopScreen.Buy, packet => table.AddElement(MenuArcs.Faded(packet, 0x20)), 3, MenuShopScreen.ArcTable);
         if (frame >= Build) MenuWindows.Link(program, table, Windows, matrix);
         MenuMainScreen.Backdrop(table);
         return false;
@@ -83,16 +82,15 @@ public static class MenuShopBuyScreen
     /// press shows the list without it; the first screen with its text item follows).</param>
     public static void Draw(MenuProgram program, MenuShopBuyView view, MenuOrderTable table, bool label = true)
     {
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
         // 801ca404: the label item 0 (801cbcf0 mode 1 at (ech, 7eh) .. + width, 8bh).
-        if (label) Add(Label(view.LabelWidth));
+        if (label) table.AddElement(Label(view.LabelWidth));
         // 801c8e28: the cursor's draw mode; its glyph is not linked on this screen ([work+33ch]+4 clear).
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        ListCursor(program, view.Cursor, view.ListTicks, Add);
-        List(program, view, Add);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        ListCursor(program, view.Cursor, view.ListTicks, table.AddElement);
+        List(program, view, table.AddElement);
         // 801c8ddc: the bar 801c6f30(ch, 32h, 3ch, count, first) built.
-        ScrollBar(program, view.Count, view.Scroll, Add);
-        MenuMainScreen.Arc(program, MenuShopScreen.Buy, packet => Add(MenuArcs.Faded(packet, 0x20)), 3, MenuShopScreen.ArcTable);
+        ScrollBar(program, view.Count, view.Scroll, table.AddElement);
+        MenuMainScreen.Arc(program, MenuShopScreen.Buy, packet => table.AddElement(MenuArcs.Faded(packet, 0x20)), 3, MenuShopScreen.ArcTable);
         MenuWindows.Link(program, table, Windows);
         MenuMainScreen.Backdrop(table);
     }
@@ -307,11 +305,7 @@ public static class MenuShopBuyScreen
     }
 
     /// <summary>The label texts of the Buy screen (801d1fd4, two bytes).</summary>
-    public static int[] LabelTextIds(MenuProgram program)
-    {
-        var ids = new int[Labels]; for (int i = 0; i < Labels; i++) ids[i] = program.Byte(LabelTexts + (uint)i);
-        return ids;
-    }
+    public static int[] LabelTextIds(MenuProgram program) => program.ByteArray(LabelTexts, Labels);
 
     /// <summary>
     /// The view of the one merchant state's Buy page. Rows (801cdd14): stock index first + row; a character weapon (category 1,

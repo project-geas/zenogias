@@ -18,8 +18,7 @@ public sealed class WorldMapSurfaceClock
 
     public WorldMapSurfaceClock(WorldMapProgram program)
     {
-        foreach (var (address, code) in Words)
-            if (program.Code(address) != code) throw new InvalidDataException($"Unverified map draw clock: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+        program.Expect("map draw clock", Words);
         Phase = (short)program.Code(0x80097d30); _step = (short)program.Code(0x80071b44);
     }
 

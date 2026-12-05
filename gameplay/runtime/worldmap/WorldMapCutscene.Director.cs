@@ -45,7 +45,7 @@ public static partial class WorldMapCutsceneRoutines
                 (0x8007aa90, 0xae020050), (0x8007aa98, 0xa6030022), (0x8007ab24, 0x0c00e798), (0x8007ac6c, 0x0c00e786), (0x8007ac8c, 0x0c00e786), (0x8007acf8, 0xac22d3cc), (0x8007ad0c, 0xac20d554),
                 (0x8007ad14, 0xac20d7cc), (0x8007ad18, 0xa6020020), (0x8007aaa4, 0x0c022458), (0x8007aaf4, 0x0c022458), (0x8007ab04, 0x0c022458));
             Table(program, "director", 0x8006fbc4, 0x8007ad1c, 0x8007aa40, 0x8007aa9c, 0x8007aad8, 0x8007ab74, 0x8007ab94, 0x8007ac24, 0x8007ac9c, 0x8007acb0, 0x8007acc4, 0x8007ace4, 0x8007ad04);
-            void Sound(long ori) => map.Call(SoundStart, Unsigned(program, ori, 0xd));
+            void Sound(long ori) => PlaySound(map, ori);
             void Fixed(long ori) => map.Call(SoundStartFixed, Unsigned(program, ori, 0xd));
             void Emitter(long group) => map.Call(EmitterStart, Signed(program, group, 9), 0, 0, 0, 0, 0);
             switch (slot.Phase)
@@ -364,16 +364,10 @@ public static partial class WorldMapCutsceneRoutines
                     break;
                 case 8: result = 3; break;
             }
-            (int, int, int) Point(long address) => (program.Half(address), program.Half(address + 2), program.Half(address + 4));
-            BattlingVector At(int place)
-            {
-                long at = FlightTrack + (place >> 12) * 8;
-                return Spline(place & 0xfff, Point(at), Point(at + 8), Point(at + 0x10));
-            }
             int place = slot.Word(0x50);
             // 8007bd18: a record whose w two records on is -1 keeps the scratch place of the frame before (not on this track).
             if (program.Half(FlightTrack + (place >> 12) * 8 + 0x16) == -1) throw new NotSupportedException($"Track flight: the track ends at place {place:x} (8007bd20 would keep a stale scratch place).");
-            var p0 = At(place); var p1 = At(place + 0x80);
+            var p0 = SplineAt(program, FlightTrack, place); var p1 = SplineAt(program, FlightTrack, place + 0x80);
             var body = map.Instances[0];
             body.X = p0.X >> 16; body.Y = p0.Y >> 16; body.Z = p0.Z >> 16; body.Moved = true;
             BattlingMath.Normalize((p1.X - p0.X) >> 12, (p1.Y - p0.Y) >> 12, -((p1.Z - p0.Z) >> 12), out var normal);

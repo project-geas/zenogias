@@ -38,16 +38,13 @@ public sealed class WorldMapShadows
     private static void Expect(WorldMapProgram program)
     {
         if (_verified) return;
-        foreach (var (address, code) in new (long, uint)[]
-        {
+        program.Expect("shadow draw",
             (0x80074814, 0x2403fff0), (0x80074818, 0x24020010), (0x80074a68, 0x24021800), (0x80074aec, 0x24021800), (0x80074af4, 0x24021000), (0x80074afc, 0x24024800),
             (0x80074da8, 0x28621000), (0x80074ac4, 0x3c048007), (0x80074ac8, 0x9484ee66), (0x8007465c, 0x2402002c), (0x80074638, 0x24160080), (0x80074634, 0x24170040),
             (0x80074664, 0x24020048), (0x8007463c, 0x241500f0), (0x80074640, 0x2414008f), (0x80074644, 0x241300ff), (0x8007464c, 0x24040120), (0x80074650, 0x240501fe),
             (0x800746a0, 0x24060380), (0x800746a4, 0x24070100), (0x80074654, 0x24020009), (0x80074a40, 0x10620007), (0x80074a50, 0x1062000a), (0x80074b04, 0x0c012773),
             (0x80074ad0, 0x0c012bfb), (0x80074adc, 0x0c0126b3), (0x800749ac, 0x0c024dd0), (0x80074998, 0x0c024e5e), (0x800749bc, 0x0c012920), (0x800749cc, 0x0c01235f),
-            (0x80074cf0, 0x4a280030), (0x80074d80, 0x4a180001), (0x80074b90, 0x4a49e012), (0x80074c70, 0x4a480012), (0x800746b8, 0x0c010eff),
-        })
-            if (program.Code(address) != code) throw new System.IO.InvalidDataException($"Unverified shadow draw: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+            (0x80074cf0, 0x4a280030), (0x80074d80, 0x4a180001), (0x80074b90, 0x4a49e012), (0x80074c70, 0x4a480012), (0x800746b8, 0x0c010eff));
         _verified = true;
     }
 

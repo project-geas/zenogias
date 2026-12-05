@@ -158,7 +158,7 @@ public sealed partial class BattleCamera
             case 3:
             {
                 var p = new BattlePoint(orbit.WholeX, orbit.WholeY, orbit.WholeZ);
-                int back = Round12(BattlingMath.Cos(OrbitAngle) * OrbitDistance), lift = Round12(BattlingMath.Sin(OrbitAngle) * OrbitDistance);
+                int back = PsxMath.Round12(BattlingMath.Cos(OrbitAngle) * OrbitDistance), lift = PsxMath.Round12(BattlingMath.Sin(OrbitAngle) * OrbitDistance);
                 EyeGoal = new(p.X, (short)(p.Y - lift), (short)(p.Z - back)); TargetGoal = p;
                 break;
             }
@@ -170,8 +170,6 @@ public sealed partial class BattleCamera
         ViewRange = BattlingMath.SquareRoot0(unchecked(sx + sy + sz));
         if (arctangent != null) { ViewYaw = (short)-arctangent.Atan2(dz, dx); ViewPitch = (short)-arctangent.Atan2(dy, flat); }
     }
-
-    private static int Round12(int product) => (product < 0 ? product + 0xfff : product) >> 12;
 
     // 800bbc68..800bbd44: GPF sf=1 on the s16 differences; a zero step lands on the goal.
     private static BattlePoint Approach(BattlePoint current, BattlePoint goal, int rate)

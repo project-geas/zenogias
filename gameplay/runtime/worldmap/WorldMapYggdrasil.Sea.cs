@@ -43,8 +43,7 @@ public sealed partial class WorldMapYggdrasil
     private static WorldMapDeparture SeaDeparture(WorldMapPackage map, int mode)
     {
         var program = map.Program;
-        foreach (var (address, code) in SeaWords)
-            if (program.Code(address) != code) throw new System.IO.InvalidDataException($"Unverified Yggdrasil arrival mode {mode}: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+        program.Expect($"Yggdrasil arrival mode {mode}", SeaWords);
         if (mode == 5) return new([], 0x80, 0x1f0, 0);
         var waypoints = new (int X, int Z)[7];
         for (int index = 0; index < 7; index++) waypoints[index] = (program.Half(SailTable + index * 8), program.Half(SailTable + 4 + index * 8));

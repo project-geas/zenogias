@@ -22,7 +22,7 @@ public sealed class MenuPacket
     public static int Page(int depth, int blend, int x, int y) => (y & 0x200) << 2 | (x & 0x3ff) >> 6 | (y & 0x100) >> 4 | (blend & 3) << 5 | (depth & 3) << 7;
     /// <summary>GetClut (80043a58).</summary>
     public static int Clut(int x, int y) => y << 6 | x >> 4 & 0x3f;
-    private static uint Point(int x, int y) => (uint)(ushort)x | (uint)(ushort)y << 16;
+    private static uint Point(int x, int y) => PsxMath.PackPoint(x, y);
     private static uint Texel(int u, int v, int high) => (uint)(byte)u | (uint)(byte)v << 8 | (uint)(ushort)high << 16;
 
     /// <summary>POLY_FT4 (code 2ch | 2 semi-transparent | 1 raw texture): corners in the GPU's order (0 top-left, 1 top-right,
@@ -109,6 +109,8 @@ public sealed class MenuOrderTable
     public void Clear() { foreach (var entry in _entries) entry.Clear(); }
     /// <summary>AddPrim(ot + entry, packet).</summary>
     public void Add(int entry, MenuPacket packet) => _entries[entry].Add(packet);
+    /// <summary>AddPrim(ot + ElementEntry, packet).</summary>
+    public void AddElement(MenuPacket packet) => Add(MenuMainScreen.ElementEntry, packet);
     /// <summary>The packets in the order the GPU draws them.</summary>
     public IEnumerable<MenuPacket> Drawn()
     {

@@ -70,21 +70,13 @@ public sealed partial class RouteBattlePlayer
         int ether = known >= 0 ? known : unseen;
         // The HP items the Item list shows (stocked consumables in bag order).
         int item = -1; long itemHeal = 0;
-        if (state.Controls.ItemsEnabled && (actor.CommandTable & 0x10) == 0)
+        Span<int> itemIndexes = stackalloc int[48]; Span<long> itemHeals = stackalloc long[48];
+        int healingItems = CollectHealingItems(encounter, actor, itemIndexes, itemHeals);
+        for (int i = 0; i < healingItems; i++)
         {
-            var bag = encounter.World.Inventory.Categories.Length > 0 ? encounter.World.Inventory.Categories[0] : [];
-            for (int slot = 0, index = 0; slot < bag.Length && index < 48; slot++)
-            {
-                int id = bag[slot].Item; if (id <= 0 || bag[slot].Quantity <= 0 || id > 48) continue;
-                var definition = encounter.ItemDefinition(id);
-                if (definition.Supported && (definition.Flags & 0xc000) == 0x8000 && definition.Descriptor is 0 or 0x2000)
-                {
-                    long heal = definition.Factor * 50L;
-                    bool better = item < 0 || (heal >= need ? itemHeal < need || heal < itemHeal : itemHeal < need && heal > itemHeal);
-                    if (better) { item = index; itemHeal = heal; }
-                }
-                index++;
-            }
+            long heal = itemHeals[i];
+            bool better = item < 0 || (heal >= need ? itemHeal < need || heal < itemHeal : itemHeal < need && heal > itemHeal);
+            if (better) { item = itemIndexes[i]; itemHeal = heal; }
         }
         if (ether >= 0 && (known >= 0 || item < 0 || itemHeal < need))
         {

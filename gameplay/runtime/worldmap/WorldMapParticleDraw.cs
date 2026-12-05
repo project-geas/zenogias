@@ -43,14 +43,11 @@ public static class WorldMapParticleDraw
     public static void Expect(WorldMapProgram program)
     {
         if (_verified) return;
-        foreach (var (address, code) in new (long, uint)[]
-        {
+        program.Expect("particle draw",
             (0x80089c84, 0x3c05800a), (0x80089c88, 0x24a5c808), (0x80089cd8, 0x24a5a180), (0x80089d40, 0x26f7b040), (0x80089d68, 0x26d6aff0), (0x80089dd4, 0x24021000),
             (0x80089e28, 0x30420001), (0x80089e38, 0x0c012c63), (0x80089e44, 0x0c012773), (0x80089ee4, 0x2508b058), (0x80089f38, 0x0c024d4d), (0x80089fa4, 0x4a486012),
             (0x8008a04c, 0x4a280030), (0x8008a09c, 0x4a180001), (0x8008a0cc, 0x28420140), (0x8008a11c, 0x284200d8), (0x8008a170, 0x28420c00), (0x8008a1fc, 0x2508aff6),
-            (0x8008a234, 0x00021103), (0x8008a238, 0x8cc30070),
-        })
-            if (program.Code(address) != code) throw new System.IO.InvalidDataException($"Unverified particle draw: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+            (0x8008a234, 0x00021103), (0x8008a238, 0x8cc30070));
         _verified = true;
     }
 

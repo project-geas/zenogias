@@ -169,11 +169,7 @@ public sealed class AbilitiesScreenState
         _world=world;menu.Party.CopyTo(_party);Member=member;_start=menu.Member;Cursor=0;Target=_start;TargetMask=0;_phase=Phase.List;Sound=AbilitiesScreenSound.None;return true;
     }
     /// <summary>801d9704 with its third argument clear: the next or previous listed slot, wrapping.</summary>
-    private int Step(int slot,int direction)
-    {
-        do slot=(slot+direction+_party.Length)%_party.Length;while(_party[slot]<0);
-        return slot;
-    }
+    private int Step(int slot,int direction) => MainMenuState.StepParty(_party,slot,direction);
     private int Mask()
     {
         if(!Using.Party)return 1<<Target;

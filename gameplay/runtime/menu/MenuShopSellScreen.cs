@@ -34,12 +34,11 @@ public static class MenuShopSellScreen
 
     public static void Draw(MenuProgram program, MenuShopSellView view, MenuOrderTable table)
     {
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        MenuShopBuyScreen.ListCursor(program, view.Cursor, view.ListTicks, Add);
-        List(program, view, Add);
-        MenuShopBuyScreen.ScrollBar(program, view.Count, view.Scroll, Add);
-        MenuMainScreen.Arc(program, MenuShopScreen.Sell, packet => Add(MenuArcs.Faded(packet, 0x20)), 3, MenuShopScreen.ArcTable);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        MenuShopBuyScreen.ListCursor(program, view.Cursor, view.ListTicks, table.AddElement);
+        List(program, view, table.AddElement);
+        MenuShopBuyScreen.ScrollBar(program, view.Count, view.Scroll, table.AddElement);
+        MenuMainScreen.Arc(program, MenuShopScreen.Sell, packet => table.AddElement(MenuArcs.Faded(packet, 0x20)), 3, MenuShopScreen.ArcTable);
         MenuWindows.Link(program, table, Windows);
         MenuMainScreen.Backdrop(table);
     }
@@ -56,16 +55,15 @@ public static class MenuShopSellScreen
         const int Portraits = 11, Build = 1;
         if (frame >= MenuShopBuyScreen.EntryFrames) { Draw(program, view, table); return true; }
         var matrix = MenuEntry.Matrix(frame, Build);
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
-        Add(MenuPacket.DrawMode(5, false, false, 0));
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
         if (frame >= Build)
         {
-            var through = matrix.Through(Add);
+            var through = matrix.Through(table.AddElement);
             MenuShopBuyScreen.ListCursor(program, view.Cursor, 0, through);
-            List(program, view, through, portraitsBelow: Math.Min(frame, Portraits), panel: false, gold: false, portraits: Add);
+            List(program, view, through, portraitsBelow: Math.Min(frame, Portraits), panel: false, gold: false, portraits: table.AddElement);
             MenuShopBuyScreen.ScrollBar(program, view.Count, view.Scroll, through);
         }
-        MenuMainScreen.Arc(program, MenuShopScreen.Sell, packet => Add(MenuArcs.Faded(packet, 0x20)), 3, MenuShopScreen.ArcTable);
+        MenuMainScreen.Arc(program, MenuShopScreen.Sell, packet => table.AddElement(MenuArcs.Faded(packet, 0x20)), 3, MenuShopScreen.ArcTable);
         if (frame >= Build) MenuWindows.Link(program, table, Windows, matrix);
         MenuMainScreen.Backdrop(table);
         return false;

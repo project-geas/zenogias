@@ -68,9 +68,7 @@ public sealed class BattleHudArrows
         {
             if (!Shown[arrow]) continue;
             var c = Corners[arrow];
-            table.Add(entry, new MenuPacket([0x30000000u | (uint)(Pulse & 0xff), Point(c[0]), 0x40, Point(c[1]), 0x40, Point(c[2])]));
+            table.Add(entry, new MenuPacket([0x30000000u | (uint)(Pulse & 0xff), PsxMath.PackPoint(c[0].X, c[0].Y), 0x40, PsxMath.PackPoint(c[1].X, c[1].Y), 0x40, PsxMath.PackPoint(c[2].X, c[2].Y)]));
         }
     }
-
-    private static uint Point((int X, int Y) p) => (uint)(ushort)p.X | (uint)(ushort)p.Y << 16;
 }

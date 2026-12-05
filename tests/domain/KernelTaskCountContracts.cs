@@ -6,14 +6,7 @@ namespace Xeno.Tests.Domain;
 /// <summary>Original allocator/free and Spawn flag matrix; native receipts in item8b/*count-native.json.</summary>
 internal static class KernelTaskCountContracts
 {
- private sealed class Host:IBattleEffectHost
- {
-  public int Random()=>0;public int ActionResult(BattleEffectTask t)=>throw new Exception();public bool ComboActive=>false;
-  public void Drew(BattleEffectTask t){}public void Spawned(BattleEffectTask t){}public void HitCue(BattleEffectTask t){}public int Character(int s)=>0;
-  public (int,int) Home(int s)=>(0,0);public void FrameCamera(int m){}public void StopSound(BattleEffectTask t,object b,int s){}
-  public void GearAnimation(int a,int b,int c){}public void Fade(int a,int b,int c,int d,int e){}public void Shake(int a,int b,int c,int d){}
-  public void Sound(BattleEffectTask t,object b,int s,uint r){}public void Released(BattleEffectTask t){}public BattleEffectTask? SlotSprite(int s)=>null;
- }
+ private sealed class Host():BattleEffectHostBase(()=>0){public override int ActionResult(BattleEffectTask t)=>throw new Exception();}
  public static void Run()
  {
   foreach(bool open in new[]{false,true})foreach(bool parentMarked in new[]{false,true}){

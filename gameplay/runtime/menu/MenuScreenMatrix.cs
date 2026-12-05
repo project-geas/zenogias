@@ -94,7 +94,7 @@ public sealed class MenuScreenMatrix
         foreach (int i in corners)
         {
             var (x, y) = Point((short)(words[i] & 0xffff), (short)(words[i] >> 16));
-            words[i] = (uint)(ushort)x | (uint)(ushort)y << 16;
+            words[i] = PsxMath.PackPoint(x, y);
         }
         return new MenuPacket(words);
     }

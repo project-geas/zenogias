@@ -91,25 +91,16 @@ public static class PortableCharacterBankBuilder
             }
             if (clipFrames.Count == 0) continue;
             string clipName = anim switch { 0 => "idle", 1 => "walk", _ => $"animation.{anim}" };
-            clips.Add(new PortableCharacterClip(
+            var clip = new PortableCharacterClip(
                 Name: clipName,
                 Frames: clipFrames,
                 Durations: clipDurations,
                 Loop: primary.LoopFrom >= 0,
                 LoopFrom: primary.LoopFrom >= 0 ? Math.Clamp(primary.LoopFrom, 0, Math.Max(0, clipFrames.Count - 1)) : 0,
                 Views: 1,
-                Instant: primary.Instant));
-            if (anim is 0 or 1)
-            {
-                clips.Add(new PortableCharacterClip(
-                    Name: $"animation.{anim}",
-                    Frames: clipFrames,
-                    Durations: clipDurations,
-                    Loop: primary.LoopFrom >= 0,
-                    LoopFrom: primary.LoopFrom >= 0 ? Math.Clamp(primary.LoopFrom, 0, Math.Max(0, clipFrames.Count - 1)) : 0,
-                    Views: 1,
-                    Instant: primary.Instant));
-            }
+                Instant: primary.Instant);
+            clips.Add(clip);
+            if (anim is 0 or 1) clips.Add(clip with { Name = $"animation.{anim}" });
         }
 
         bool hasIdle = false;

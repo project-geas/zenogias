@@ -139,7 +139,7 @@ public sealed partial class BattleGears
         g.WriteControl(at + 3, P(m.M20, m.M21)); g.WriteControl(at + 4, (ushort)m.M22);
     }
 
-    private static BattlingMatrix Matrix(in GteMatrix m) => new() { M00 = m.M11, M01 = m.M12, M02 = m.M13, M10 = m.M21, M11 = m.M22, M12 = m.M23, M20 = m.M31, M21 = m.M32, M22 = m.M33, Tx = m.TX, Ty = m.TY, Tz = m.TZ };
+    private static BattlingMatrix Matrix(in GteMatrix m) => PsxGte.ToBattlingMatrix(m);
 
     /// <summary>The frame's view matrix 800d30bc (800bb9d4, before the controllers and the camera tracks run: LookAt of the
     /// drawn eye and target, the shake in its translation).</summary>

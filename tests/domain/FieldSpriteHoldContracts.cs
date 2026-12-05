@@ -2,14 +2,7 @@
 using System;using System.IO;using System.Text.Json;using Xeno.Battle;
 namespace Xeno.Tests.Domain;
 internal static class FieldSpriteHoldContracts{
- private sealed class Host:IBattleEffectHost
- {
-  public int Random()=>0;public int ActionResult(BattleEffectTask t)=>throw new Exception();public bool ComboActive=>false;
-  public void Drew(BattleEffectTask t){}public void Spawned(BattleEffectTask t){}public void HitCue(BattleEffectTask t){}public int Character(int s)=>0;
-  public (int,int) Home(int s)=>(0,0);public void FrameCamera(int m){}public void StopSound(BattleEffectTask t,object b,int s){}
-  public void GearAnimation(int a,int b,int c){}public void Fade(int a,int b,int c,int d,int e){}public void Shake(int a,int b,int c,int d){}
-  public void Sound(BattleEffectTask t,object b,int s,uint r){}public void Released(BattleEffectTask t){}public BattleEffectTask? SlotSprite(int s)=>null;
- }
+ private sealed class Host():BattleEffectHostBase(()=>0){public override int ActionResult(BattleEffectTask t)=>throw new Exception();}
 
 public static void Run(){var vm=new BattleEffectVm(new Host()){OverlayStep=false,FrameSkip=0};var task=new BattleEffectTask(){Code=new byte[]{0x42,0x80},Cursor=0};task.Initialize();task.Cursor=0;task.Wait=1;bool rejected=false;try{vm.Tick(task);}catch(BattleEffectException e){rejected=e.Message.Contains("duration register unset");}if(!rejected)throw new Exception("Normal sprite step must retain its independent40..7f guard");Console.WriteLine("FIELD_SPRITE_HOLD_NORMAL_STEP_GUARD_PASS");}
 public static void Native(string path){using var doc=JsonDocument.Parse(File.ReadAllText(path));int cases=0,bytes=0;foreach(var row in doc.RootElement.GetProperty("cases").EnumerateArray()){if(row.GetProperty("mode").GetString()!="direction")continue;var before=Convert.FromHexString(row.GetProperty("before").GetString()!);var expected=Convert.FromHexString(row.GetProperty("after").GetString()!);var bank=Convert.FromHexString(row.GetProperty("bankCodeHex").GetString()!);int header=row.GetProperty("headerOffset").GetInt32();var t=new BattleEffectTask((byte[])before.Clone()){Code=bank,Header=header,Cursor=row.GetProperty("target").GetInt32(),Animations=_=>(bank,header)};var vm=new BattleEffectVm(new Host()){OverlayStep=false,FrameSkip=0};vm.Direction(t,row.GetProperty("heading").GetInt32());if(t.Cursor!=row.GetProperty("cursor").GetInt32()||(ushort)t.Wait!=row.GetProperty("wait").GetInt32()||((t.VmWord>>22)&63)!=row.GetProperty("draws").GetInt32()||t.ViewTable!=row.GetProperty("viewTableAfter").GetInt32())throw new Exception("Native publicDirection cursor/wait/draw/view mismatch "+row.GetProperty("name"));for(int i=0;i<expected.Length;i++){// Native pointers+54/+64 are owning typedreferences/offsets, independentlycompared above.

@@ -12,7 +12,7 @@ namespace Xeno.Battling;
 public static class BattlingAttackRules
 {
     static int Player(BattlingFighter fighter)=>(fighter.Flags&F.PlayerTwo)!=0?1:0;
-    static int Half(int sum)=>unchecked(sum+(int)((uint)sum>>31))>>1;
+    static int Half(int sum) => PsxMath.Half(sum);
 
     // ---------------------------------------------------------------- animation clock 80074ba4
 
@@ -64,39 +64,33 @@ public static class BattlingAttackRules
         fighter.AnimationFrame=body.Counter;
         for (int frame=0;frame<frames;frame++)
             if (fighter.Blend!=1) { fighter.Blend--; if (fighter.Blend<=0) fighter.Blend=1; }
-        bool done;
+        bool StepBody()
+        {
+            stepped=frames; blended=fighter.Blend; bool finished=body.Step(frames,fighter.Blend);
+            fighter.Flags=fighter.Flags&~F.AnimationFinished|(finished?F.AnimationFinished:0);
+            return finished;
+        }
         switch (type.Type)
         {
             case 0:
-                if ((fighter.Flags&F.AnimationFinished)!=0) break;
-                stepped=frames; blended=fighter.Blend; done=body.Step(frames,fighter.Blend);
-                fighter.Flags=fighter.Flags&~F.AnimationFinished|(done?F.AnimationFinished:0);
-                if (!done) break;
+                if ((fighter.Flags&F.AnimationFinished)!=0 || !StepBody()) break;
                 if (type.Next==-1) fighter.Flags&=~F.AnimationRestart; else fighter.Animation=(byte)type.Next;
                 break;
             case 1:
                 fighter.Flags&=~F.AnimationRestart;
-                stepped=frames; blended=fighter.Blend; done=body.Step(frames,fighter.Blend);
-                fighter.Flags=fighter.Flags&~F.AnimationFinished|(done?F.AnimationFinished:0);
-                if (!done) break;
+                if (!StepBody()) break;
                 fighter.Flags|=F.AnimationChained;
                 if (type.Next!=-1) fighter.Animation=(byte)type.Next;
                 break;
             case 2:
                 fighter.Flags&=~F.AnimationRestart;
-                if ((fighter.Flags&F.AnimationFinished)==0)
-                {
-                    stepped=frames; blended=fighter.Blend; done=body.Step(frames,fighter.Blend);
-                    fighter.Flags=fighter.Flags&~F.AnimationFinished|(done?F.AnimationFinished:0);
-                }
+                if ((fighter.Flags&F.AnimationFinished)==0) StepBody();
                 if ((fighter.Flags&F.LeaveAnimation)==0) break;
                 if (type.Next==-1) fighter.Flags&=~F.AnimationRestart; else fighter.Animation=(byte)type.Next;
                 fighter.Flags&=~F.LeaveAnimation;
                 break;
             case 3:
-                if ((fighter.Flags&F.AnimationFinished)!=0) break;
-                stepped=frames; blended=fighter.Blend; done=body.Step(frames,fighter.Blend);
-                fighter.Flags=fighter.Flags&~F.AnimationFinished|(done?F.AnimationFinished:0);
+                if ((fighter.Flags&F.AnimationFinished)==0) StepBody();
                 break;
         }
         // 80075028 / 8007502c: the frames and blend handed to the pose step (0 when none ran).
@@ -483,38 +477,30 @@ public static class BattlingAttackRules
 
     // ---------------------------------------------------------------- hit resolution 80075b50
 
-    static int Square(int value)=>(short)value*(short)value;
-    static int Shift(int product)=>(product<0?product+0xfff:product)>>12;
+    static int Square(int value) => PsxMath.Square16(value);
+    static int Shift(int product) => PsxMath.Round12(product);
 
-    /// <summary>80075750(a, b; centre, radius): whether segment a-b on X and Z passes within radius of the centre
-    /// (perpendicular distance below the radius, the foot not before a and not more than radius past b).</summary>
-    public static bool SegmentNear(int ax, int az, int bx, int bz, int cx, int cz, int radius)
+    private static bool TrySegmentHit(int ax, int az, int bx, int bz, int cx, int cz, int radius, out int ux, out int uz, out int along, out int gap)
     {
         int dx=unchecked(bx-ax), dz=unchecked(bz-az);
         int length=BattlingMath.SquareRoot0(unchecked(Square(dx)+Square(dz)));
-        if (length==0) return false;
-        int ux=(dx<<12)/length, uz=(dz<<12)/length, px=unchecked(cx-ax), pz=unchecked(cz-az);
-        int along=Shift(unchecked(px*ux+pz*uz)), across=Shift(unchecked(pz*ux-px*uz));
-        bool inside=unchecked(across*across-Square(radius))<0;
-        if (along<0) return false;
-        return inside && along<=unchecked(length+radius);
+        if (length==0) { ux=uz=along=gap=0; return false; }
+        ux=(dx<<12)/length; uz=(dz<<12)/length; int px=unchecked(cx-ax), pz=unchecked(cz-az);
+        along=Shift(unchecked(px*ux+pz*uz)); int across=Shift(unchecked(pz*ux-px*uz));
+        gap=unchecked(across*across-Square(radius));
+        return gap<0 && along>=0 && along<=unchecked(length+radius);
     }
+
+    /// <summary>80075750(a, b; centre, radius): whether segment a-b on X and Z passes within radius of the centre
+    /// (perpendicular distance below the radius, the foot not before a and not more than radius past b).</summary>
+    public static bool SegmentNear(int ax, int az, int bx, int bz, int cx, int cz, int radius) =>
+        TrySegmentHit(ax,az,bx,bz,cx,cz,radius,out _,out _,out _,out _);
 
     /// <summary>80075888: SegmentNear, and on a hit the entry point (foot minus the half chord) in 80092654/8.</summary>
     public static bool SegmentHit(int ax, int az, int bx, int bz, int cx, int cz, int radius, ref int hitX, ref int hitZ)
     {
-        int dx=unchecked(bx-ax), dz=unchecked(bz-az);
-        int length=BattlingMath.SquareRoot0(unchecked(Square(dx)+Square(dz)));
-        if (length==0) return false;
-        int ux=(dx<<12)/length, uz=(dz<<12)/length, px=unchecked(cx-ax), pz=unchecked(cz-az);
-        int along=Shift(unchecked(px*ux+pz*uz)), across=Shift(unchecked(pz*ux-px*uz));
-        int gap=unchecked(across*across-Square(radius));
-        bool hit=gap<0;
-        if (along<0) hit=false;
-        if (unchecked(length+radius)<along) hit=false;
-        if (!hit) return false;
-        if (gap<0) gap=-gap;
-        int entry=unchecked(along-BattlingMath.SquareRoot0(gap));
+        if (!TrySegmentHit(ax,az,bx,bz,cx,cz,radius,out int ux,out int uz,out int along,out int gap)) return false;
+        int entry=unchecked(along-BattlingMath.SquareRoot0(-gap));
         hitX=unchecked(Shift(unchecked(entry*ux))+ax); hitZ=unchecked(Shift(unchecked(entry*uz))+az);
         return true;
     }

@@ -148,8 +148,7 @@ public sealed partial class WorldMapShip
 
     private static void ExpectHeights(WorldMapProgram program)
     {
-        foreach (var (address, code) in HeightWords)
-            if (program.Code(address) != code) throw new System.IO.InvalidDataException($"Unverified Yggdrasil height: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+        program.Expect("Yggdrasil height", HeightWords);
     }
     private static readonly (long, uint)[] HeightWords =
     [
@@ -420,20 +419,24 @@ public sealed partial class WorldMapShip
         if (State == 2) { result = FlightFrame(held, pressed, travel); Store(travel); return result; }
         if (State == 0x10) { result = LandingFrame(travel); Store(travel); return result; }
         if (State is >= 0x20 and <= 0x26 or 0x40) { result = UnderFrame(); Store(travel); return result; }
-        if (State == 3)
+        int SteerAndReadInput()
         {
-            // 80090e14.
             int heading = Heading; bool steering = _rules.Steer(held, camera, ref heading, out int vx, out int vz); Heading = heading;
             if (steering) { _vx = vx; _vz = vz; }
             int input = Input(pressed, ShownName, Message, out bool bridge);
             if (bridge) result = WorldMapShipEvent.Bridge;
             if (input == 1)
             {
-                // 8008eea0: a dock record (kind 2) starts the docking sequence (8008f2a4); any other exit hands over to the
-                // exit prompt (8008faac).
                 if (ShownKind() == WorldMapExitKind.Dock) { BeginDock(); result = WorldMapShipEvent.Dock; }
                 else result = WorldMapShipEvent.Exit;
             }
+            return input;
+        }
+        if (State == 3)
+        {
+            // 80090e14.
+            int input = SteerAndReadInput();
+            if (input == 1) { }
             else if (input == 4)
             {
                 // 8008eec4: a frame whose search fails does nothing else.
@@ -480,16 +483,7 @@ public sealed partial class WorldMapShip
         else if (State == 4)
         {
             // 8008f274: the same pad read; circle in a shown exit docks or hands over as in state 3; cross does not disembark.
-            int heading = Heading; bool steering = _rules.Steer(held, camera, ref heading, out int vx, out int vz); Heading = heading;
-            if (steering) { _vx = vx; _vz = vz; }
-            int input = Input(pressed, ShownName, Message, out bool bridge);
-            if (bridge) result = WorldMapShipEvent.Bridge;
-            if (input == 1)
-            {
-                if (ShownKind() == WorldMapExitKind.Dock) { BeginDock(); result = WorldMapShipEvent.Dock; }
-                else result = WorldMapShipEvent.Exit;
-            }
-            else
+            if (SteerAndReadInput() != 1)
             {
                 // 8008f2ec..8008f36c the turn, 8008f374..8008f40c the step with its retry.
                 Heading = Turn(Heading, travel.YggdrasilHeading, _rules.ShipTurn);

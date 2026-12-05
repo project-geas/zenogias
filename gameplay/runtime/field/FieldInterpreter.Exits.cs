@@ -74,14 +74,7 @@ public sealed partial class FieldInterpreter
         int x0 = (short)here.X, z0 = (short)here.Z;                                          // +0x22 / +0x2a
         if (!point && (control.Running == 0 || control.Ready == 0)) Yielded = true;          // 80092938..80092964
         if (!point && control.Exit != 0)                                                     // 80092968: record once
-        {
-            int entry = ImmediateOrVariable(4), field = ImmediateOrVariable(2);
-            FieldChangeBookkeeping();                                                   // 80092f44
-            control.Exit = 0;
-            Set(2, entry);
-            control.Field = field;
-            Host.FieldChangeRequested();
-        }
+            RequestFieldChange(ImmediateOrVariable(2), ImmediateOrVariable(4));
         int goalX, goalZ;
         if (point) { goalX = x!.Value; goalZ = z!.Value; }                                  // 80092a44 (a2 / a3)
         else

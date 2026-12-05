@@ -58,8 +58,7 @@ public sealed partial class WorldMapShip
     /// <summary>Slot 10's 80096f18 (80091fc4 / 800920ac, after slot 8) ends with 1f8000a0 = (0, -0x1000, 0) (80097030..80097044).</summary>
     public void LookAngles(WorldMapProgram program)
     {
-        foreach (var (address, code) in LookWords)
-            if (program.Code(address) != code) throw new System.IO.InvalidDataException($"Unverified view build: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+        program.Expect("view build", LookWords);
         _angles = (0, -0x1000, 0);
     }
     private static readonly (long Address, uint Code)[] LookWords = [(0x80097030, 0x2402f000), (0x80097034, 0xa6600000), (0x8009703c, 0xa42200a2), (0x80097044, 0xa42000a4)];
@@ -149,8 +148,7 @@ public sealed partial class WorldMapShip
     private static void ExpectDock(WorldMapProgram program)
     {
         if (_dockVerified) return;
-        foreach (var (address, code) in DockWords)
-            if (program.Code(address) != code) throw new System.IO.InvalidDataException($"Unverified Yggdrasil dock / surfacing: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+        program.Expect("Yggdrasil dock / surfacing", DockWords);
         _dockVerified = true;
     }
 

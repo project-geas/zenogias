@@ -129,12 +129,12 @@ public sealed partial class GearVm
         Set(0x4f, (c, f) =>
         {
             var s = c.Skeleton;
-            int dx = c.S16(0x88) - s.S32(0, GearSkeleton.Translation), dy = c.S16(0x8a) - s.S32(0, GearSkeleton.Translation + 4), dz = c.S16(0x8c) - s.S32(0, GearSkeleton.Translation + 8);
+            GoalDelta(c, out int dx, out int dy, out int dz);
             int ticks = f.Argument == 0 ? 1 : f.Argument;
             int step = Divide(Root(unchecked(dx * dx + dy * dy + dz * dz)), ticks);
             int scale = c.MotionScale * s.S16(0, GearSkeleton.Scale + 4) >> 12;
             int speed = Divide(step << 12, scale);
-            c.Set16(0x80, (speed + (int)((uint)speed >> 31)) >> 1);
+            c.Set16(0x80, PsxMath.Half(speed));
             int angle = Atan(-dx, -dz);
             if ((((angle - s.U16(0, GearSkeleton.Rotation + 2)) + 0x400) & 0xfff) < 0x800) c.Set16(0x80, -c.U16(0x80));
         });

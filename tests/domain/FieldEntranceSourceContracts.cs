@@ -106,5 +106,5 @@ internal static class FieldEntranceSourceContracts
         catch (InvalidDataException) { return; }
         throw new Exception("Entrance lookup accepted bytes outside the source script");
     }
-    private static void Check(bool okay, string message) { if (!okay) throw new Exception(message); }
+    private static void Check(bool okay, string message) => ContractHelpers.Require(okay, message);
 }

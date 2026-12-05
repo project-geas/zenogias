@@ -116,31 +116,29 @@ public static class MenuGearShopListScreen
 
     private static void Between(MenuProgram program, MenuGearShopView main, MenuGearShopDecorations decorations, bool marks, MenuOrderTable table)
     {
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        if (marks) for (int i = 0; i < 2; i++) program.Glyphs.Emit(Add, 0x164 + i, program.Word(MenuGearShopScreen.MarkX + (uint)i * 4), 0x64);
-        MenuMainScreen.Arc(program, main.Cursor, packet => Add(MenuArcs.Faded(packet, 0x20)), MenuGearShopScreen.Entries, MenuGearShopScreen.ArcTable);
-        decorations.Draw(program, Add);
-        program.Glyphs.Emit(Add, 0x166, 0x108, 0x18);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        if (marks) for (int i = 0; i < 2; i++) program.Glyphs.Emit(table.AddElement, 0x164 + i, program.Word(MenuGearShopScreen.MarkX + (uint)i * 4), 0x64);
+        MenuMainScreen.Arc(program, main.Cursor, packet => table.AddElement(MenuArcs.Faded(packet, 0x20)), MenuGearShopScreen.Entries, MenuGearShopScreen.ArcTable);
+        decorations.Draw(program, table.AddElement);
+        program.Glyphs.Emit(table.AddElement, 0x166, 0x108, 0x18);
     }
 
     /// <param name="portraitsBelow">During 801d0220's frames (<see cref="PortraitFrames"/>): the portraits of the characters below
     /// it only, and neither 801d04e8's glyphs nor 801d06d8's gold panel (built after it).</param>
     public static void Draw(MenuProgram program, MenuGearShopListView view, MenuOrderTable table, int portraitsBelow = int.MaxValue)
     {
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
         // 801cabe0: the label, item tune (801ccee8 mode 1: item 0 at (ech, 7eh), others at (ceh, 7eh)).
-        Add(Label(view.Tune ? 1 : 0, view.LabelWidth, view.FirstLabelWidth));
+        table.AddElement(Label(view.Tune ? 1 : 0, view.LabelWidth, view.FirstLabelWidth));
         // 801c959c: the cursor's draw mode; its glyph is off ([work+33ch]+4 clear).
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        MenuShopBuyScreen.ListCursor(program, view.Cursor, view.ListTicks, Add);
-        List(program, view, Add, portraitsBelow);
-        MenuShopBuyScreen.ScrollBar(program, view.Count, view.Scroll, Add);
-        MenuMainScreen.Arc(program, view.Tune ? MenuGearShopScreen.TuneUp : MenuGearShopScreen.Buy, packet => Add(MenuArcs.Faded(packet, 0x20)), MenuGearShopScreen.Entries, MenuGearShopScreen.ArcTable);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        MenuShopBuyScreen.ListCursor(program, view.Cursor, view.ListTicks, table.AddElement);
+        List(program, view, table.AddElement, portraitsBelow);
+        MenuShopBuyScreen.ScrollBar(program, view.Count, view.Scroll, table.AddElement);
+        MenuMainScreen.Arc(program, view.Tune ? MenuGearShopScreen.TuneUp : MenuGearShopScreen.Buy, packet => table.AddElement(MenuArcs.Faded(packet, 0x20)), MenuGearShopScreen.Entries, MenuGearShopScreen.ArcTable);
         MenuWindows.Link(program, table, Windows(view.Tune));
-        view.Decorations.Draw(program, Add);
+        view.Decorations.Draw(program, table.AddElement);
         // 801c7340: the merchant's mark, glyph 166h at (108h, 18h).
-        program.Glyphs.Emit(Add, 0x166, 0x108, 0x18);
+        program.Glyphs.Emit(table.AddElement, 0x166, 0x108, 0x18);
     }
 
     /// <summary>801d4cd0..801d4d74: 801c90e0(slot, x, y, w, h, 0, 1, 4, ornament): the list (slot 2, c4h - 14h*tune wide, with
@@ -182,33 +180,26 @@ public static class MenuGearShopListScreen
     public static void Question(MenuProgram program, XenoFont font, int entry, GearShopQuestion question, MenuGearShopDecorations decorations, MenuOrderTable table, uint? gold = null,
         int windowCalls = int.MaxValue, bool text = true, bool cursor = true)
     {
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
         // 801cca40 mode 0 (a notice without an answer: b8h, the afh before b2h) unlinks the cursor (work[428h]+142h, +143h).
-        if (question.Cursor && cursor) Add(MenuFileScreen.SmallCursor(program, question.Yes ? 2 : 3, QuestionCursorX, QuestionCursorY));
-        if (text) MenuFileScreen.MessageLines(program, font, question.Message, Add, 0x50, 0x50);
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        if (question.Total is uint total && text)
-        {
-            Span<int> digits = stackalloc int[MainMenuPanel.NumberDigits]; MainMenuPanel.Number(total, digits);
-            // 801d0c20(total, fuel): at (6bh + 8*digit, 54h), Fuel's at (53h + 8*digit, 64h).
-            int x = gold == null ? 0x6b : 0x53, y = gold == null ? 0x54 : 0x64;
-            for (int i = 0; i < digits.Length; i++) if (digits[i] != MainMenuPanel.Blank) program.Glyphs.Emit(Add, digits[i], x + 8 * i, y);
-        }
+        if (question.Cursor && cursor) table.AddElement(MenuFileScreen.SmallCursor(program, question.Yes ? 2 : 3, QuestionCursorX, QuestionCursorY));
+        if (text) MenuFileScreen.MessageLines(program, font, question.Message, table.AddElement, 0x50, 0x50);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        // 801d0c20(total, fuel): at (6bh + 8*digit, 54h), Fuel's at (53h + 8*digit, 64h).
+        if (question.Total is uint total && text) Figure(program, total, gold == null ? 0x6b : 0x53, gold == null ? 0x54 : 0x64, table.AddElement);
         if (gold is uint money)
         {
             // 801d0d4c (+17c0h while [work+33ch]+64h): the gold's digits at (aah + 8*digit, aeh), then the G (glyph 10h) at (f2h, aeh).
-            Span<int> digits = stackalloc int[MainMenuPanel.NumberDigits]; MainMenuPanel.Number(money, digits);
-            for (int i = 0; i < digits.Length; i++) if (digits[i] != MainMenuPanel.Blank) program.Glyphs.Emit(Add, digits[i], 0xaa + 8 * i, 0xae);
-            program.Glyphs.Emit(Add, 0x10, 0xf2, 0xae);
+            Figure(program, money, 0xaa, 0xae, table.AddElement);
+            program.Glyphs.Emit(table.AddElement, 0x10, 0xf2, 0xae);
         }
-        MenuMainScreen.Arc(program, entry, packet => Add(MenuArcs.Faded(packet, 0x20)), MenuGearShopScreen.Entries, MenuGearShopScreen.ArcTable);
+        MenuMainScreen.Arc(program, entry, packet => table.AddElement(MenuArcs.Faded(packet, 0x20)), MenuGearShopScreen.Entries, MenuGearShopScreen.ArcTable);
         var windows = new System.Collections.Generic.List<MenuWindow>();
         int opened = MenuWindows.OpeningCalls(QuestionWindow);
         if (windowCalls > 0) windows.Add(windowCalls < opened ? MenuWindows.Grown(QuestionWindow, windowCalls) : QuestionWindow);
         if (gold != null) windows.Add(FuelWindow);
         MenuWindows.Link(program, table, windows);
-        decorations.Draw(program, Add);
-        program.Glyphs.Emit(Add, 0x166, 0x108, 0x18);
+        decorations.Draw(program, table.AddElement);
+        program.Glyphs.Emit(table.AddElement, 0x166, 0x108, 0x18);
     }
 
     /// <summary>
@@ -234,15 +225,13 @@ public static class MenuGearShopListScreen
     /// the decorations and the merchant's mark.</summary>
     public static void Paid(MenuProgram program, int entry, MenuGearShopDecorations decorations, uint gold, MenuOrderTable table)
     {
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        Span<int> digits = stackalloc int[MainMenuPanel.NumberDigits]; MainMenuPanel.Number(gold, digits);
-        for (int i = 0; i < digits.Length; i++) if (digits[i] != MainMenuPanel.Blank) program.Glyphs.Emit(Add, digits[i], 0xaa + 8 * i, 0xae);
-        program.Glyphs.Emit(Add, 0x10, 0xf2, 0xae);
-        MenuMainScreen.Arc(program, entry, packet => Add(MenuArcs.Faded(packet, 0x20)), MenuGearShopScreen.Entries, MenuGearShopScreen.ArcTable);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        Figure(program, gold, 0xaa, 0xae, table.AddElement);
+        program.Glyphs.Emit(table.AddElement, 0x10, 0xf2, 0xae);
+        MenuMainScreen.Arc(program, entry, packet => table.AddElement(MenuArcs.Faded(packet, 0x20)), MenuGearShopScreen.Entries, MenuGearShopScreen.ArcTable);
         MenuWindows.Link(program, table, [FuelWindow]);
-        decorations.Draw(program, Add);
-        program.Glyphs.Emit(Add, 0x166, 0x108, 0x18);
+        decorations.Draw(program, table.AddElement);
+        program.Glyphs.Emit(table.AddElement, 0x166, 0x108, 0x18);
     }
 
     /// <summary>801d05ec's two glyphs (Sell): bytes 801d6d10, x words 801d6d34, y words 801d6d5c.</summary>
@@ -258,37 +247,36 @@ public static class MenuGearShopListScreen
     public static void Sale(MenuProgram program, GearShopState shop, MenuGearShopDecorations decorations, int listTicks, XenoDisc disc, MenuOrderTable table, int portraitsBelow = int.MaxValue)
     {
         bool built = portraitsBelow == int.MaxValue;
-        void Add(MenuPacket packet) => table.Add(MenuMainScreen.ElementEntry, packet);
         var sale = shop.Sale ?? throw new InvalidOperationException("The Gear merchant shows no sale."); var text = MenuText.For(disc); var world = shop.Campaign!;
-        Add(MenuPacket.DrawMode(5, false, false, 0));
-        MenuShopBuyScreen.ListCursor(program, sale.Cursor, listTicks, Add);
+        table.AddElement(MenuPacket.DrawMode(5, false, false, 0));
+        MenuShopBuyScreen.ListCursor(program, sale.Cursor, listTicks, table.AddElement);
         int item = sale.CursorItem;
         var shown = Array.ConvertAll(Pilots(shop, sale.Kind, item, changes: false), static p => new MenuShopWearer(p.Character, p.Admits, p.Wears, 0, false, 0, false));
-        MenuShopBuyScreen.Frames(program, shown, Add, PilotX);
-        if (built) MenuShopBuyScreen.Panel(program, SalePanelGlyphs, SalePanelX, SalePanelY, 2, Add);
-        MenuShopBuyScreen.Marks(program, shown, Add, PilotX);
-        MenuShopBuyScreen.Portraits(program, Array.FindAll(shown, p => p.Character < portraitsBelow), Add, PilotX);
+        MenuShopBuyScreen.Frames(program, shown, table.AddElement, PilotX);
+        if (built) MenuShopBuyScreen.Panel(program, SalePanelGlyphs, SalePanelX, SalePanelY, 2, table.AddElement);
+        MenuShopBuyScreen.Marks(program, shown, table.AddElement, PilotX);
+        MenuShopBuyScreen.Portraits(program, Array.FindAll(shown, p => p.Character < portraitsBelow), table.AddElement, PilotX);
         var chosen = new int[Rows];
         for (int row = 0; row < Rows; row++)
         {
             int index = sale.Scroll + row; if (index >= sale.Items.Length) break;
             int y = MenuShopBuyScreen.ListTop + row * MenuShopBuyScreen.RowHeight;
-            Add(MenuItemsScreen.Strip(row, 1, true, text.Width(text.GearPartName(sale.Kind, sale.Items[index])), 0x24, y));
-            Add(MenuItemsScreen.Strip(row, 2, true, text.Width(text.Price(sale.Held[index])), 0x8c, y));
+            table.AddElement(MenuItemsScreen.Strip(row, 1, true, text.Width(text.GearPartName(sale.Kind, sale.Items[index])), 0x24, y));
+            table.AddElement(MenuItemsScreen.Strip(row, 2, true, text.Width(text.Price(sale.Held[index])), 0x8c, y));
             chosen[row] = sale.Chosen[index];
         }
         if (item != 0)
         {
-            Add(MenuItemsScreen.Description(text.Width(text.GearPartName(sale.Kind, item)), 0x2c, 0x12));
-            Add(MenuItemsScreen.Description(text.Width(text.Price((int)shop.SalePrice(sale.Kind, item))), 0x98, 0x12, row: 1));
+            table.AddElement(MenuItemsScreen.Description(text.Width(text.GearPartName(sale.Kind, item)), 0x2c, 0x12));
+            table.AddElement(MenuItemsScreen.Description(text.Width(text.Price((int)shop.SalePrice(sale.Kind, item))), 0x98, 0x12, row: 1));
         }
-        if (built) GoldPanel(program, false, world.Gold, sale.Total, 0, sale.After, Add);
-        MenuShopBuyScreen.Chosen(program, MenuShopSellScreen.ChosenGlyph, chosen, Add);
-        MenuShopBuyScreen.ScrollBar(program, sale.Items.Length, sale.Scroll, Add);
-        MenuMainScreen.Arc(program, 1, packet => Add(MenuArcs.Faded(packet, 0x20)), MenuGearShopScreen.Entries, MenuGearShopScreen.ArcTable);
+        if (built) GoldPanel(program, false, world.Gold, sale.Total, 0, sale.After, table.AddElement);
+        MenuShopBuyScreen.Chosen(program, MenuShopSellScreen.ChosenGlyph, chosen, table.AddElement);
+        MenuShopBuyScreen.ScrollBar(program, sale.Items.Length, sale.Scroll, table.AddElement);
+        MenuMainScreen.Arc(program, 1, packet => table.AddElement(MenuArcs.Faded(packet, 0x20)), MenuGearShopScreen.Entries, MenuGearShopScreen.ArcTable);
         MenuWindows.Link(program, table, [Windows(false)[0], Windows(false)[1]]);
-        decorations.Draw(program, Add);
-        program.Glyphs.Emit(Add, 0x166, 0x108, 0x18);
+        decorations.Draw(program, table.AddElement);
+        program.Glyphs.Emit(table.AddElement, 0x166, 0x108, 0x18);
     }
 
     /// <summary>
@@ -352,21 +340,13 @@ public static class MenuGearShopListScreen
         if (tune) Figure(program, tradeIn, x - 0x10, y - 8, add);
     }
 
-    private static void Figure(MenuProgram program, uint value, int x, int y, Action<MenuPacket> add)
-    {
-        Span<int> digits = stackalloc int[MainMenuPanel.NumberDigits]; MainMenuPanel.Number(value, digits);
-        for (int i = 0; i < MainMenuPanel.NumberDigits; i++)
-            if (digits[i] != MainMenuPanel.Blank) program.Glyphs.Emit(add, digits[i], x + 8 * i, y);
-    }
+    private static void Figure(MenuProgram program, uint value, int x, int y, Action<MenuPacket> add) =>
+        MenuCharacterPage.Figure(program, value, 0, MainMenuPanel.NumberDigits, x, y, true, add);
 
     private static int LabelWidth(MenuProgram program, MenuText text, int item) => text.Width(BattleInterfaceSource.Entry(XenoDisc.Unpack(program.Bundle[3]), program.Byte(LabelTexts + (uint)item)));
 
     /// <summary>The label texts of the list (801d6a2c, two bytes).</summary>
-    public static int[] LabelTextIds(MenuProgram program)
-    {
-        var ids = new int[Labels]; for (int i = 0; i < Labels; i++) ids[i] = program.Byte(LabelTexts + (uint)i);
-        return ids;
-    }
+    public static int[] LabelTextIds(MenuProgram program) => program.ByteArray(LabelTexts, Labels);
 
     /// <summary>
     /// The view of the one Gear merchant state's list. Rows (801d2b74): list index first + row; the name (armour, frame, engine:

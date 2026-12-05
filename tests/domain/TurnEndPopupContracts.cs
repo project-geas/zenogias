@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
-using System.Globalization;
 using Xeno.Combat;
 using Xeno.Disc;
 
@@ -20,13 +19,8 @@ internal static class TurnEndPopupContracts
     public static void Run(string spec, string image)
     {
         var parts = spec.Split(':');
-        int field = int.Parse(parts[0].Split('.')[0], CultureInfo.InvariantCulture), formation = int.Parse(parts[0].Split('.')[1], CultureInfo.InvariantCulture);
         using var disc = XenoDisc.OpenImage(image);
-        var world = DiscBattleContracts.Campaign(disc, parts, out _);
-        var row = BattleArenaSource.Formation(FieldArchive.Load(disc, field).Encounters, formation);
-        var arena = BattleArenaSource.Load(disc, row);
-        var encounter = BattleEncounter.FromDisc(world, disc, field, formation);
-        var playback = new Xeno.Battle.BattlePlayback(encounter, disc, new BattleFormation(row).EnemySet, arena.Configuration, world.NextRandom, Xeno.BattleEntryMode.Scripted);
+        var (world, encounter, playback, field, formation) = AbilityGearContracts.OpenPlayback(disc, parts);
         var state = encounter.State; var fei = state[0].Character;
         int pose = -1, posedFrames = 0, kind = -1, before = -1, after = -1, ticks = 0; bool numberGone = false;
         for (; ticks < 40000 && state.Cycle.Stage != TurnStage.Finished; ticks++)

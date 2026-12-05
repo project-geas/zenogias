@@ -15,7 +15,7 @@ internal static class VramRun
         public readonly PsxVram Vram;
         public FieldArchive Archive = null!;
         /// <summary>Sprite drawings bound (80076ac0): placement, bank and the frames decoded at bind time.</summary>
-        public readonly List<(int Actor, FieldSpritePlacement Placement, SpriteBank Bank, SpriteFrame[] Frames)> Drawings = new();
+        public new readonly List<(int Actor, FieldSpritePlacement Placement, SpriteBank Bank, SpriteFrame[] Frames)> Drawings = new();
         public Host(PsxVram vram) : base(0xff, 0xff, 0xff) { Vram = vram; }
         public override void ActorSprite(int actor, in FieldSpriteSetup setup)
         {
@@ -43,10 +43,7 @@ internal static class VramRun
         var before = (ushort[])data.Vram.Words.Clone();
         var overlay = XenoDisc.Unpack(disc.DirectoryFile(FieldVram.OverlayDirectory, FieldVram.OverlayFile));
         var host = new Host(data.Vram) { Archive = data.Archive, Overlay = address => System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(overlay.AsSpan((int)((uint)address - FieldVram.OverlayBase))), DialogueBlock = data.Archive.Dialogue };
-        var vm = FieldInterpreter.ForArchive(data.Archive, new FieldVariableBank(new ScriptVariables(0, 0x400), new ScriptVariables(0x400, 0x400)), host);
-        foreach (var info in FieldOpcodes.All)
-            if (!vm.IsImplemented(info.Code) && info.Flow is OpcodeFlow.Next)
-                vm.Register(info.Code, machine => machine.Advance(FieldOpcodes.Decode(machine.Code, machine.Entity.Pc).Length));
+        var vm = CreateStubbedVm(data.Archive, host);
         int ran = 0; string stop = "";
         try { vm.Start(); } catch (FieldScriptException error) { stop = "startup: " + error.Message; frames = 0; }
         var startWords = (ushort[])data.Vram.Words.Clone();
@@ -89,5 +86,14 @@ internal static class VramRun
         Console.WriteLine($"VRAM_RUN field={field} frames={ran} calls={host.VramCalls.Count} changed_words={changed} (low 15 bits {low15}) box=({left},{top})-({right},{bottom}) word_changes_per_frame_total={changedLow} pictures_changed={pictures} palette_rows={(host.Pictures.Capture?.Length ?? 0) / 256} strips={host.Pictures.Strips.Count}{(stop == "" ? "" : " stopped " + stop)}");
         Console.WriteLine($"  palette rect ({host.Pictures.PaletteX},{host.Pictures.PaletteY},{host.Pictures.PaletteWidth},{host.Pictures.PaletteHeight}) strips [{string.Join(" ", host.Pictures.Strips.ConvertAll(t => $"({t.X},{t.Y},{t.Width},{t.Height})->({t.TargetX},{t.TargetY})"))}]");
         return 0;
+    }
+
+    internal static FieldInterpreter CreateStubbedVm(FieldArchive archive, IFieldHost host)
+    {
+        var vm = FieldInterpreter.ForArchive(archive, new FieldVariableBank(new ScriptVariables(0, 0x400), new ScriptVariables(0x400, 0x400)), host);
+        foreach (var info in FieldOpcodes.All)
+            if (!vm.IsImplemented(info.Code) && info.Flow is OpcodeFlow.Next)
+                vm.Register(info.Code, machine => machine.Advance(FieldOpcodes.Decode(machine.Code, machine.Entity.Pc).Length));
+        return vm;
     }
 }

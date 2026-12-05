@@ -177,7 +177,7 @@ public sealed partial class FieldInterpreter
         return (carrierTop, count, (self.Flags0 & 0x10000) == 0 && (self.Flags4 & 0x200000) == 0);
     }
 
-    private static int Square(int value) => unchecked((short)value * (short)value);
+    private static int Square(int value) => PsxMath.Square16(value);
 
     /// <summary>8008237c(x, z, actor, margin): the point lies inside the actor's rectangle (x ± (+0x18 + margin), z ± (+0x1c +
     /// margin) around its whole position): NormalClip of each edge with the point (packed (x &lt;&lt; 16) + z) is not negative.</summary>

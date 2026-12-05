@@ -104,8 +104,7 @@ public sealed class GlyphTable
         var pieces = this[glyph];
         foreach (var q in pieces)
         {
-            int Scaled(int value) { long product = (long)value * scale; return (int)((product < 0 ? product + 0xfff : product) >> 12); }
-            int dx = Scaled(q.X), dy = Scaled(q.Y), width = Scaled(q.Width), height = Scaled(q.Height);
+            int dx = PsxMath.Scale12Long(q.X, scale), dy = PsxMath.Scale12Long(q.Y, scale), width = PsxMath.Scale12Long(q.Width, scale), height = PsxMath.Scale12Long(q.Height, scale);
             if (mirrorX) { dx = -dx; width = -width; }
             if (mirrorY) { dy = -dy; height = -height; }
             short left = (short)(x + dx), top = (short)(y + dy);
@@ -131,9 +130,8 @@ public sealed class GlyphTable
         var pieces = this[glyph];
         foreach (var q in pieces)
         {
-            int Scaled(int value) { long product = (long)value * scale; return (int)((product < 0 ? product + 0xfff : product) >> 12); }
-            int dx = Scaled(q.X), width = Scaled(q.Width);
-            int dy = Scaled(q.Y), height = Scaled(q.Height);
+            int dx = PsxMath.Scale12Long(q.X, scale), width = PsxMath.Scale12Long(q.Width, scale);
+            int dy = PsxMath.Scale12Long(q.Y, scale), height = PsxMath.Scale12Long(q.Height, scale);
             int left = x + dx, top = y + dy;
             int u = q.U, v = q.V, w = q.Width, h = q.Height;
             int x0, x1, y0, y2;

@@ -55,9 +55,5 @@ public static partial class EnemyAiOpcodes
     /// 9c..fc: the clause dispatcher's default exit; fd/ff end the routine).</summary>
     public static EnemyAiOpcode? Find(int code) => (uint)code < 0x100 ? Table[code] : null;
 
-    public static string Bytes(ReadOnlySpan<byte> code, int pc, int count)
-    {
-        if (pc < 0 || pc >= code.Length || count <= 0) return "";
-        return Convert.ToHexStringLower(code.Slice(pc, Math.Min(count, code.Length - pc)));
-    }
+    public static string Bytes(ReadOnlySpan<byte> code, int pc, int count) => XenoBinary.HexBytes(code, pc, count);
 }

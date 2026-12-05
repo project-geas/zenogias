@@ -572,15 +572,12 @@ internal static class MenuDrawContracts
         return table.Drawn().SelectMany(static packet => packet.Lines()).ToArray();
     }
 
-    /// <summary>
-    /// A main-menu session frame by frame as the oracle plays it: the opening (presses lost), the top level's moves (the pad
-    /// read in frame k acts on frame k + 1), then the entry Confirm opens, frame by frame from its first frame.
-    /// </summary>
-    private static void MainFrame(XenoDisc disc, MenuProgram program, XenoWorld world, MainMenuState state, JsonElement screen, int frame, MenuOrderTable table)
+    private static bool StepTopLevel(MenuProgram program, XenoWorld world, MainMenuState state, JsonElement screen, int frame, MenuOrderTable table, out int[] codes, out int entered, out MainMenuView main)
     {
-        var codes = screen.GetProperty("script").EnumerateArray().Select(static c => c.GetInt32()).ToArray();
-        int opening = MenuMainScreen.OpeningFrames(MenuViews.Main(world, state.Party, state.Cursor, 0)), entered = -1;
-        if (frame < opening) { MenuMainScreen.Opening(program, MenuViews.Main(world, state.Party, state.Cursor, 0), frame, table); return; }
+        codes = ContractHelpers.Ints(screen, "script");
+        int opening = MenuMainScreen.OpeningFrames(MenuViews.Main(world, state.Party, state.Cursor, 0));
+        entered = -1;
+        if (frame < opening) { MenuMainScreen.Opening(program, MenuViews.Main(world, state.Party, state.Cursor, 0), frame, table); main = default!; return false; }
         for (int k = opening; k < frame && entered < 0; k++)
             switch (codes[k])
             {
@@ -588,16 +585,26 @@ internal static class MenuDrawContracts
                 case 3: state.Press(MainMenuInput.Up); break;
                 case 4: entered = k + 1; break;
             }
+        main = MenuViews.Main(world, state.Party, state.Cursor, 0);
+        if (entered < 0) { MenuMainScreen.Draw(program, main, table); return false; }
+        return true;
+    }
+
+    /// <summary>
+    /// A main-menu session frame by frame as the oracle plays it: the opening (presses lost), the top level's moves (the pad
+    /// read in frame k acts on frame k + 1), then the entry Confirm opens, frame by frame from its first frame.
+    /// </summary>
+    private static void MainFrame(XenoDisc disc, MenuProgram program, XenoWorld world, MainMenuState state, JsonElement screen, int frame, MenuOrderTable table)
+    {
+        if (!StepTopLevel(program, world, state, screen, frame, table, out var codes, out int entered, out var main)) return;
         // A Cancel after the entry's Confirm closes it (the scripts press nothing else there).
         int closed = -1;
-        for (int k = entered; entered >= 0 && k < frame && closed < 0; k++) if (codes[k] == 5) closed = k + 1;
+        for (int k = entered; k < frame && closed < 0; k++) if (codes[k] == 5) closed = k + 1;
         // A Confirm after the close opens the entry again (the cursor kept): its opening from the matrix the close left
         // (801d1d40 stepped it every frame since 801d1eb0).
         MenuScreenMatrix? start = null;
         for (int k = closed; closed >= 0 && k < frame; k++)
             if (codes[k] == 4) { start = MenuEntry.AfterClose(k + 1 - closed); entered = k + 1; closed = -1; break; }
-        var main = MenuViews.Main(world, state.Party, state.Cursor, 0);
-        if (entered < 0) { MenuMainScreen.Draw(program, main, table); return; }
         int listed = 0; foreach (int member in state.Party) if (member >= 0) listed++;
         void Top(MenuOrderTable t) => MenuMainScreen.Draw(program, main, t, undimmed: true);
         int c = frame - closed;
@@ -650,18 +657,7 @@ internal static class MenuDrawContracts
     /// (<see cref="MenuFileScreen.Entering"/>) from the Confirm's next frame.</summary>
     private static void FileFrame(XenoDisc disc, MenuProgram program, XenoWorld world, MainMenuState state, JsonElement screen, int frame, MenuOrderTable table)
     {
-        var codes = screen.GetProperty("script").EnumerateArray().Select(static c => c.GetInt32()).ToArray();
-        int opening = MenuMainScreen.OpeningFrames(MenuViews.Main(world, state.Party, state.Cursor, 0)), entered = -1;
-        if (frame < opening) { MenuMainScreen.Opening(program, MenuViews.Main(world, state.Party, state.Cursor, 0), frame, table); return; }
-        for (int k = opening; k < frame && entered < 0; k++)
-            switch (codes[k])
-            {
-                case 1: state.Press(MainMenuInput.Down); break;
-                case 3: state.Press(MainMenuInput.Up); break;
-                case 4: entered = k + 1; break;
-            }
-        var main = MenuViews.Main(world, state.Party, state.Cursor, 0);
-        if (entered < 0) { MenuMainScreen.Draw(program, main, table); return; }
+        if (!StepTopLevel(program, world, state, screen, frame, table, out var codes, out int entered, out var main)) return;
         // A Cancel once File's loop runs closes it.
         int closed = -1, cancel = Array.IndexOf(codes, 5, entered);
         for (int k = entered; k < frame && closed < 0; k++) if (codes[k] == 5) closed = k + 1;

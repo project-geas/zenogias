@@ -46,60 +46,11 @@ public sealed partial class GearEquipmentCatalog
     }
 
     /// <summary>801e433c: the accessory-derived fields, the weight penalty (801e4928) and the pilot's Special Options bit.</summary>
-    private void MenuAccessories(GearState gear,CharacterState pilot)
-    {
-        gear.ArmourBonus=gear.EtherDefenceBonus=gear.AccessoryWeight=gear.AbilityFlags=0;
-        gear.AccuracyBonus=gear.PowerBonus=gear.Attribute4e=gear.SpecialOptions=0;
-        gear.AilmentMask=gear.ElementFire=gear.ElementWater=gear.ElementWind=gear.ElementEarth=0;
-        gear.Attribute54=gear.Attribute55=gear.Attribute56=gear.Attribute57=gear.Status7e=gear.Status82=0;
-        Array.Clear(gear.StatusDurations);gear.Status86&=0xf000;
-        // 801e444c: the three bits effects 6, 7 and 8 derive (the shop clears 0x2000|0x400|0x80 instead).
-        pilot.Abilities2&=0xfb6f;
-        foreach(int id in gear.Accessories)
-        {
-            var part=Accessories[id];
-            gear.ArmourBonus=unchecked((ushort)(gear.ArmourBonus+part.Defence));gear.EtherDefenceBonus=unchecked((ushort)(gear.EtherDefenceBonus+part.EtherDefence));
-            gear.AccessoryWeight=unchecked((ushort)(gear.AccessoryWeight+part.Weight));gear.AccuracyBonus=unchecked((byte)(gear.AccuracyBonus+part.Accuracy));gear.PowerBonus=unchecked((byte)(gear.PowerBonus+part.Power));
-            // 801e44d8: the shop never adds this byte.
-            gear.Attribute54=unchecked((byte)(gear.Attribute54+part.EtherAmp));
-            gear.ElementFire=unchecked((byte)(gear.ElementFire+part.Fire));gear.ElementWater=unchecked((byte)(gear.ElementWater+part.Water));
-            gear.ElementWind=unchecked((byte)(gear.ElementWind+part.Wind));gear.ElementEarth=unchecked((byte)(gear.ElementEarth+part.Earth));
-            switch(part.Effect)
-            {
-                case 1:gear.Status7e|=part.EffectValue;break;
-                case 2:gear.Status82|=part.EffectValue;break;
-                case 3:gear.Status86|=part.EffectValue;break;
-                case 4:
-                    gear.AilmentMask|=part.EffectValue;
-                    for(int status=0;status<16;status++)if((part.EffectValue&(0x8000>>status))!=0)gear.StatusDurations[status]=unchecked((byte)(gear.StatusDurations[status]+part.Duration));
-                    break;
-                case 5:gear.SpecialOptions=unchecked((byte)(gear.SpecialOptions+(byte)part.EffectValue));break;
-                case 6:if((pilot.Abilities2&0x1800)==0x1800)pilot.Abilities2|=0x400;break;
-                case 7:if((pilot.Abilities2&0x300)==0x300)pilot.Abilities2|=0x80;break;
-                case 8:if((pilot.Abilities2&0x60)==0x60)pilot.Abilities2|=0x10;break;
-                case 9:gear.AbilityFlags|=part.EffectValue;goto case 10;
-                case 10:gear.Attribute56=unchecked((byte)(gear.Attribute56+(byte)part.EffectValue));break;
-                case 11:gear.Attribute57=unchecked((byte)(gear.Attribute57+(byte)part.EffectValue));break;
-            }
-        }
-        gear.WeightPenalty=unchecked((byte)Math.Max(0,(gear.AccessoryWeight/120-gear.WeightCapacity)/2));
-        // 801e46d0: Special Options set the pilot's bit; only the Gear the pilot holds (+0xa0) may clear it.
-        if(gear.SpecialOptions!=0)pilot.GearCommandFlags|=0x8000;else if(pilot.Gear.Id==gear.Id)pilot.GearCommandFlags&=0x7fff;
-    }
+    private void MenuAccessories(GearState gear,CharacterState pilot) =>
+        ApplyAccessories(gear,pilot,abilitiesMask:0xfb6f,includeEtherAmp:true,clearCommandOnlyIfHeld:true);
 
     /// <summary>801e4754 (byte-equal to the shop's 801d6738): the weapon words; Gears 5 and 13 take three of them.</summary>
-    private void MenuWeapons(GearState gear)
-    {
-        var weapon=Weapons[gear.WeaponId];gear.PowerTrait0=weapon.PowerTrait;gear.WeaponStatusMask0=weapon.StatusMask;gear.WeaponAccuracy0=weapon.Accuracy;gear.WeaponStatusChance0=weapon.StatusChance;
-        gear.WeaponFlags0=(byte)weapon.Flags;gear.WeaponFlags1=(byte)(weapon.Flags>>8);gear.WeaponFlags2=(byte)(weapon.Flags>>16);gear.WeaponFlags3=(byte)(weapon.Flags>>24);
-        if(weapon.StatusChance==100)gear.Status86=(gear.Status86&0xfff)|weapon.StatusMask;
-        if(gear.Id is 5 or 13)
-        {
-            weapon=Weapons[gear.PrimaryWeaponId];gear.PowerTrait0=weapon.PowerTrait;gear.WeaponStatusMask0=weapon.StatusMask;gear.WeaponAccuracy0=weapon.Accuracy;gear.WeaponStatusChance0=weapon.StatusChance;gear.WeaponFlags1=(byte)(weapon.Flags>>8);
-            weapon=Weapons[gear.SecondaryWeaponId];gear.PowerTrait1=weapon.PowerTrait;gear.WeaponStatusMask1=weapon.StatusMask;gear.WeaponAccuracy1=weapon.Accuracy;gear.WeaponStatusChance1=weapon.StatusChance;gear.WeaponFlags2=(byte)(weapon.Flags>>16);
-            weapon=Weapons[gear.TertiaryWeaponId];gear.PowerTrait2=weapon.PowerTrait;gear.WeaponStatusMask2=weapon.StatusMask;gear.WeaponAccuracy2=weapon.Accuracy;gear.WeaponStatusChance2=weapon.StatusChance;gear.WeaponFlags3=(byte)(weapon.Flags>>24);
-        }
-    }
+    private void MenuWeapons(GearState gear) => ApplyWeapons(gear);
 }
 
 /// <summary>The Gear page's values (801e3c2c into T+0x9c..0xb6); the screen shows the six rows 801dfe2c copies to T+0xb8.</summary>

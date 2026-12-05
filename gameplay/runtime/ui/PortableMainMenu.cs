@@ -64,22 +64,23 @@ public sealed class PortableMainMenu : IDisposable
     public void Abandon()
     {
         if (!IsOpen) return;
-        AbandonSubScreens();
-        State.Close();
-        _closed = null;
-        DrawnFrame = null;
-        _presenter.Clear();
+        ResetState();
     }
 
     public void Close()
     {
         var closed = _closed;
+        ResetState();
+        closed?.Invoke();
+    }
+
+    private void ResetState()
+    {
         AbandonSubScreens();
         State.Close();
         _closed = null;
         DrawnFrame = null;
         _presenter.Clear();
-        closed?.Invoke();
     }
 
     private void AbandonSubScreens()

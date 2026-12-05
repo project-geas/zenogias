@@ -52,12 +52,12 @@ public sealed class GearController
 
     public byte U8(int at) => Record[at];
     public sbyte S8(int at) => (sbyte)Record[at];
-    public ushort U16(int at) => BinaryPrimitives.ReadUInt16LittleEndian(Record.AsSpan(at));
-    public short S16(int at) => BinaryPrimitives.ReadInt16LittleEndian(Record.AsSpan(at));
-    public int S32(int at) => BinaryPrimitives.ReadInt32LittleEndian(Record.AsSpan(at));
-    public void Set8(int at, int value) => Record[at] = unchecked((byte)value);
-    public void Set16(int at, int value) => BinaryPrimitives.WriteInt16LittleEndian(Record.AsSpan(at), unchecked((short)value));
-    public void Set32(int at, int value) => BinaryPrimitives.WriteInt32LittleEndian(Record.AsSpan(at), value);
+    public ushort U16(int at) => XenoBinary.U16(Record, at);
+    public short S16(int at) => XenoBinary.S16(Record, at);
+    public int S32(int at) => XenoBinary.S32(Record, at);
+    public void Set8(int at, int value) => XenoBinary.Set8(Record, at, value);
+    public void Set16(int at, int value) => XenoBinary.Set16(Record, at, value);
+    public void Set32(int at, int value) => XenoBinary.Set32(Record, at, value);
 
     public int Slot { get => Record[0x20]; set => Record[0x20] = (byte)value; }
     /// <summary>+1c: the Gear's motion scale (4096 = 1).</summary>

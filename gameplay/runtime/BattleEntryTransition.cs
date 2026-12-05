@@ -31,10 +31,8 @@ public sealed class BattleEntryTransition
 {
     public const int SourceHz=30, Width=320, Height=224;
     private const int CentreX=160, CentreY=112, Projection=512;
-    private static readonly short[] Sine=BuildSine();
-    private static short[] BuildSine() { var table=new short[4096]; for (int index=0;index<4096;index++) table[index]=(short)Math.Round(4096*Math.Sin(index*Math.Tau/4096)); return table; }
-    private static int Sin(int angle)=>Sine[angle&4095];
-    private static int Cos(int angle)=>Sine[(angle+1024)&4095];
+    private static int Sin(int angle)=>Xeno.Battling.BattlingMath.Sin(angle);
+    private static int Cos(int angle)=>Xeno.Battling.BattlingMath.Cos(angle);
 
     public readonly BattleEntryMode Mode;
     public readonly BattleEntryBlend Blend;

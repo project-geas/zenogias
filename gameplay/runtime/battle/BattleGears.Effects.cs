@@ -125,11 +125,11 @@ public sealed partial class BattleGears
             }
             bytes[k] = b.Value;
         }
-        short H(int o) => (short)(bytes[o] | bytes[o + 1] << 8);
-        int W(int o) => bytes[o] | bytes[o + 1] << 8 | bytes[o + 2] << 16 | bytes[o + 3] << 24;
+        short H(int o) => XenoBinary.S16(bytes, o);
+        int W(int o) => XenoBinary.S32(bytes, o);
         return new BattlingMatrix { M00 = H(0), M01 = H(2), M02 = H(4), M10 = H(6), M11 = H(8), M12 = H(10), M20 = H(12), M21 = H(14), M22 = H(16), Tx = W(20), Ty = W(24), Tz = W(28) };
     }
 
     private int FirstTarget() { int first = 0; while (first < 13 && ((Targets >> first) & 1) == 0) first++; return first; }
-    private static short S16(byte[] data, int at) => (short)(data[at] | data[at + 1] << 8);
+    private static short S16(byte[] data, int at) => XenoBinary.S16(data, at);
 }

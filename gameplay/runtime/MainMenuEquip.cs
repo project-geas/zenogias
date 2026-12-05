@@ -135,9 +135,11 @@ public static class CharacterEquipRules
     /// 801e0434: the first ammunition row is emptied; every stack of that id gains one unit up to 99, or the first empty
     /// slot receives it. With the row already empty the original matches id 0, so every empty slot ends with quantity 1.
     /// </summary>
-    public static void Unload(ItemStack[] bank,CharacterState member)
+    public static void Unload(ItemStack[] bank,CharacterState member) => UnloadItem(bank,ref member.Ammunition[0]);
+
+    internal static void UnloadItem(ItemStack[] bank,ref int field)
     {
-        int id=member.Ammunition[0];bool found=false;member.Ammunition[0]=0;
+        int id=field;bool found=false;field=0;
         for(int slot=0;slot<bank.Length;slot++)
             if(bank[slot].Item==id){found=true;if(++bank[slot].Quantity>99)bank[slot].Quantity=99;}
         if(found)return;
@@ -218,11 +220,7 @@ public sealed class EquipScreenState
         _shownMember=_shownCursor=_shownTop=_shownRow=None;Compared=false;_refresh=true;Described=0;Shown=default;_snapshot.Take(Character,Shown);return true;
     }
     /// <summary>801d9704 with its third argument clear: the next or previous listed slot, wrapping.</summary>
-    private int Step(int slot,int direction)
-    {
-        do slot=(slot+direction+_party.Length)%_party.Length;while(_party[slot]<0);
-        return slot;
-    }
+    private int Step(int slot,int direction) => MainMenuState.StepParty(_party,slot,direction);
     private void CloseList()
     {
         // 801e0ef8 (s7 = ffh on both ways out, 801e0dfc / 801e0e28): the next frame rebuilds the list, recalculates without

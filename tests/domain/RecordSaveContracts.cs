@@ -20,7 +20,7 @@ namespace Xeno.Tests.Domain;
 internal static class RecordSaveContracts
 {
     private const int ActorCount = 4;
-    private static int[] Ints(JsonElement array) => array.EnumerateArray().Select(e => e.GetInt32()).ToArray();
+    private static int[] Ints(JsonElement array) => ContractHelpers.Ints(array);
 
     public static void Run(string file, string image)
     {

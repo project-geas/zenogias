@@ -49,16 +49,13 @@ public sealed class WorldMapScreenOffset
     private static void Expect(WorldMapProgram program)
     {
         if (_verified) return;
-        foreach (var (address, code) in new (long, uint)[]
-        {
+        program.Expect("screen offset task",
             (0x8009223c, 0x8c42_be24), (0x80092244, 0x8c63_be10), (0x80092254, 0x2862_0006), (0x8009225c, 0x2402_008c), (0x80092264, 0xac22_be0c),
             (0x80092270, 0x2862_0008), (0x8009227c, 0x2402_0078), (0x80092288, 0x2402_0001), (0x8009228c, 0xa482_0020), (0x8009229c, 0x0002_1300),
             (0x800922a0, 0xac82_0050), (0x800922a8, 0x2402_0001), (0x800922c0, 0x2402_0009), (0x800922d4, 0x2402_000a), (0x800922dc, 0x2402_0002),
             (0x80092328, 0x2405_0003), (0x80092334, 0x2442_f000), (0x80092348, 0x2842_0078), (0x80092354, 0x3463_8000), (0x8009235c, 0x2402_0078),
             (0x80092368, 0x2442_1000), (0x8009237c, 0x2842_008c), (0x80092388, 0x3463_c000), (0x8009238c, 0x2402_008c), (0x8009239c, 0xa480_0020),
-            (0x800923a4, 0x00a0_1021), (0x80071998, 0x8ca5_be0c), (0x8007199c, 0x0c01_284b),
-        })
-            if (program.Code(address) != code) throw new System.IO.InvalidDataException($"Unverified screen offset task: {address:x8} holds {program.Code(address):x8}, expected {code:x8}.");
+            (0x800923a4, 0x00a0_1021), (0x80071998, 0x8ca5_be0c), (0x8007199c, 0x0c01_284b));
         _verified = true;
     }
 

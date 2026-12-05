@@ -490,7 +490,7 @@ public static partial class WorldMapCutsceneRoutines
     public sealed class Lights : IWorldMapTask
     {
         public static readonly Lights Instance = new();
-        private static int Index(WorldMapCutscene map, WorldMapTaskSlot slot) => Array.IndexOf(map.Tasks, slot);
+        private static int Index(WorldMapCutscene map, WorldMapTaskSlot slot) => SlotOf(map, slot);
         public short Init(WorldMapCutscene map, WorldMapTaskSlot slot)
         {
             Expect(map.Program, "lights init", (0x80083234, 0x24421998), (0x8008324c, 0x0c020c42), (0x80083258, 0x24020001), (0x80083250, 0x24070003));

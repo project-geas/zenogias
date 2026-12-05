@@ -218,41 +218,26 @@ public sealed class WorldMapProgram
         (0x8008c8c4, 0x24020010), (0x8008c8dc, 0xa022f8e5), (0x8008c8e8, 0x8e220058), (0x8008cfd8, 0x24050005), (0x8008d004, 0x24050005), (0x8008d704, 0x24020040),
         (0x8008d728, 0x080235d1), (0x8008da68, 0x24050007), (0x8008d9a8, 0x8c620228), (0x8008db84, 0x24050002), (0x8008dba0, 0xa472fe86));
 
-    public void ExpectPartySprites()
-    {
-        foreach (var (address, code) in new (long, uint)[]
-        {
-            (0x80071d28, 0x9030f368), (0x80071d30, 0x1216001c), (0x80071d38, 0x0c00a23b), (0x80071d3c, 0x26040002), (0x80071d6c, 0x9024d940),
-            (0x80071d7c, 0x0c00a23b), (0x80071d80, 0x24840013),
-        })
-            if (Code(address) != code) throw new System.IO.InvalidDataException($"Unverified map party sprites: {address:x8} holds {Code(address):x8}, expected {code:x8}.");
-    }
+    public void ExpectPartySprites() => Expect("map party sprites",
+        (0x80071d28, 0x9030f368), (0x80071d30, 0x1216001c), (0x80071d38, 0x0c00a23b), (0x80071d3c, 0x26040002), (0x80071d6c, 0x9024d940),
+        (0x80071d7c, 0x0c00a23b), (0x80071d80, 0x24840013));
 
-    public void ExpectPause()
-    {
-        foreach (var (address, code) in new (long, uint)[]
-        {
-            (0x800716a0, 0x8c42c178), (0x800716b4, 0x8c42d804), (0x800716c8, 0x8c42d554), (0x800716dc, 0x8c42d80c), (0x800716f0, 0x9442bd10), (0x800716f8, 0x30420800),
-            (0x80071704, 0x0c01d8d3), (0x80076358, 0x8e319488), (0x800763c4, 0x0c00dfb9), (0x800763dc, 0x24040088), (0x800763e0, 0x0c007ead), (0x800763e4, 0x24050064),
-            (0x800764e4, 0x30420800), (0x800764f0, 0x0c00dfa3), (0x80076578, 0xac319488),
-        })
-            if (Code(address) != code) throw new System.IO.InvalidDataException($"Unverified map pause: {address:x8} holds {Code(address):x8}, expected {code:x8}.");
-    }
+    public void ExpectPause() => Expect("map pause",
+        (0x800716a0, 0x8c42c178), (0x800716b4, 0x8c42d804), (0x800716c8, 0x8c42d554), (0x800716dc, 0x8c42d80c), (0x800716f0, 0x9442bd10), (0x800716f8, 0x30420800),
+        (0x80071704, 0x0c01d8d3), (0x80076358, 0x8e319488), (0x800763c4, 0x0c00dfb9), (0x800763dc, 0x24040088), (0x800763e0, 0x0c007ead), (0x800763e4, 0x24050064),
+        (0x800764e4, 0x30420800), (0x800764f0, 0x0c00dfa3), (0x80076578, 0xac319488));
 
     /// <summary>The instruction words <see cref="WorldMapPackage.SurfaceHeight"/> reimplements (80093a5c, 80093660, 800935dc):
     /// the corner offsets, the wave shifts, the split bit, the triangle tables and the plane division.</summary>
     public void ExpectSurfaceHeight()
     {
         if (_surfaceVerified) return;
-        foreach (var (address, code) in new (long, uint)[]
-        {
+        Expect("surface height routine",
             (0x80093a94, 0x00178cc2), (0x80093a98, 0x32310007), (0x80093a9c, 0x00119a40), (0x80093acc, 0x00021100), (0x80093ad0, 0x0002a0c3),
             (0x80093b0c, 0x00071d03), (0x80093b04, 0x000210c0), (0x80093b54, 0x82c20004), (0x80093ba4, 0x82c20024), (0x80093be4, 0x82c20028),
             (0x80093c30, 0x30420080), (0x80093c40, 0x8c42b254), (0x80093c54, 0x8c63b25c), (0x80093d00, 0x8c63b244), (0x80093d14, 0x8c63b24c),
             (0x80093dd4, 0x0c012936), (0x80093de0, 0x0c01235f), (0x80093e44, 0x0c024d77), (0x80093e54, 0x00021300),
-            (0x80093674, 0x8c63d160), (0x80093724, 0x8c24c184), (0x80093618, 0x0043001a),
-        })
-            if (Code(address) != code) throw new System.IO.InvalidDataException($"Unverified surface height routine: {address:x8} holds {Code(address):x8}, expected {code:x8}.");
+            (0x80093674, 0x8c63d160), (0x80093724, 0x8c24c184), (0x80093618, 0x0043001a));
         _surfaceVerified = true;
     }
     private bool _surfaceVerified;
@@ -263,13 +248,10 @@ public sealed class WorldMapProgram
     {
         if (_groundVerified) return;
         ExpectSurfaceHeight();
-        foreach (var (address, code) in new (long, uint)[]
-        {
+        Expect("ground height routine",
             (0x800939d8, 0x30420080), (0x800939e4, 0xafa00020), (0x800939f4, 0x00021300), (0x800939f8, 0xafa20020), (0x80093a00, 0x80820004), (0x80093a08, 0x00021300),
             (0x80093a1c, 0x0c024dd0), (0x80093a2c, 0x0c024d77), (0x80093a3c, 0x000210c0), (0x800937b4, 0x8c42b254), (0x800937c8, 0x8c63b25c), (0x8009387c, 0x8c63b244),
-            (0x80093890, 0x8c63b24c), (0x800937e0, 0x24020010), (0x800937e8, 0x2402fff0), (0x80093804, 0x80820028), (0x8009381c, 0x80820024), (0x80093944, 0x0c012936), (0x80093950, 0x0c01235f),
-        })
-            if (Code(address) != code) throw new System.IO.InvalidDataException($"Unverified ground height routine: {address:x8} holds {Code(address):x8}, expected {code:x8}.");
+            (0x80093890, 0x8c63b24c), (0x800937e0, 0x24020010), (0x800937e8, 0x2402fff0), (0x80093804, 0x80820028), (0x8009381c, 0x80820024), (0x80093944, 0x0c012936), (0x80093950, 0x0c01235f));
         _groundVerified = true;
     }
     private bool _groundVerified;
@@ -292,17 +274,14 @@ public sealed class WorldMapProgram
     public void ExpectEffects()
     {
         if (_effectsVerified) return;
-        foreach (var (address, code) in new (long, uint)[]
-        {
+        Expect("map effect emitters",
             (0x80088f70, 0x8c42bcc0), (0x80088fb4, 0x0c00c6f7), (0x80088fc0, 0xac22bdf4), (0x80089180, 0x8c63bcc0), (0x8008918c, 0x9122004f), (0x800891f4, 0x34420080),
             (0x80089208, 0xa482fffa), (0x8008920c, 0xac83ffec), (0x800892a0, 0xacc0fffc), (0x80089318, 0xa482fffc), (0x800894fc, 0x3042007f), (0x80089540, 0x84a20002),
             (0x80089554, 0xa4a00000), (0x80089788, 0x9223004b), (0x800897a0, 0x1040000d), (0x800897c8, 0x26b5ffff), (0x800897d8, 0x8622000e), (0x800897f4, 0x9622000c),
             (0x80089808, 0x8622000a), (0x8008983c, 0x144000f0), (0x8008984c, 0xa4770000), (0x80089858, 0x0c012a4b), (0x80089868, 0x0c01273b), (0x80089884, 0x30420fff),
             (0x80089888, 0x2442f800), (0x800898c0, 0x0c01235f), (0x800898f0, 0x0043001a), (0x80089924, 0x00450018), (0x80089b2c, 0x8e220030), (0x80089b84, 0x0c012ccb),
             (0x80089be0, 0x3442009d), (0x80089bf4, 0x24420001), (0x80089c24, 0xae220000), (0x80089c3c, 0x0c022560), (0x800895a0, 0x00055403), (0x800895e8, 0x01cb7021),
-            (0x80089608, 0x94c40038), (0x8008964c, 0x00441021), (0x800896ac, 0x01421024), (0x8008970c, 0x9462000a), (0x80089714, 0x2442ffff),
-        })
-            if (Code(address) != code) throw new System.IO.InvalidDataException($"Unverified map effect emitters: {address:x8} holds {Code(address):x8}, expected {code:x8}.");
+            (0x80089608, 0x94c40038), (0x8008964c, 0x00441021), (0x800896ac, 0x01421024), (0x8008970c, 0x9462000a), (0x80089714, 0x2442ffff));
         _effectsVerified = true;
     }
     private bool _effectsVerified;
@@ -342,11 +321,7 @@ public sealed class WorldMapProgram
     /// ship's own radius 0x40 / height 0x20 and lift 0x18000 (8008f0bc..8008f0cc, 8008f42c), and 8008e078 (the moving objects'
     /// exits: hit byte 8009d738, owner 8009bd60 against slots 0xf and 0x10, their records 8009b6c4 / 8009b6d4 into 8009d7d8
     /// and names 8009b6d0 / 8009b6e0 into 8009bd24).</summary>
-    public void ExpectCylinders()
-    {
-        foreach (var (address, code) in ObjectExitWords)
-            if (Code(address) != code) throw new System.IO.InvalidDataException($"Unverified cylinders / object exits: {address:x8} holds {Code(address):x8}, expected {code:x8}.");
-    }
+    public void ExpectCylinders() => Expect("cylinders / object exits", ObjectExitWords);
     private static readonly (long, uint)[] ObjectExitWords = [
         (0x8008e07c, 0x9042d738), (0x8008e088, 0x2402000f), (0x8008e09c, 0x24020010), (0x8008e0b4, 0x9463b6d0), (0x8008e0bc, 0x2442b6c4), (0x8008e0cc, 0x9463b6e0),
         (0x8008e0d4, 0x2442b6d4), (0x8008e0dc, 0xac22d7d8), (0x8008e0e4, 0xa423bd24), (0x8008bfdc, 0x2463be6c), (0x8008bfe4, 0x8508bd04), (0x8008c01c, 0x3108001f),
@@ -362,7 +337,7 @@ public sealed class WorldMapProgram
     /// <summary>The 16-bit immediate of the instruction at the address when its opcode matches (addiu by default).</summary>
     private int? Immediate(long address, uint opcode = 9) { uint code = Code(address); return code >> 26 == opcode ? (int)(code & 0xffff) : null; }
 
-    private void Expect(string what, params (long Address, uint Code)[] words)
+    public void Expect(string what, params (long Address, uint Code)[] words)
     {
         foreach (var (address, code) in words)
             if (Code(address) != code) throw new InvalidDataException($"Unverified {what}: {address:x8} holds {Code(address):x8}, expected {code:x8}.");
