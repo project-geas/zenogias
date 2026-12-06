@@ -12,7 +12,7 @@ Downloads:
 - Mobile: Android arm64 APK and unsigned iOS arm64 IPA (for sideloading).
 The adjacent .sha256 files provide download checksums.
 
-You must supply your own US Xenogears discs (SLUS-00664 and SLUS-00669) as BIN/CUE.
+You must supply your own Xenogears discs (US SLUS-00664 / SLUS-00669 or Japan SLPS-01160 / SLPS-01161) as BIN/CUE.
 Installation verifies their files locally. No retail game assets, disc images, BIOS,
 original-game fonts, music, movies, dialogue, manual or installed-disc cache are supplied
 in these packages.
