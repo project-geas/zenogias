@@ -37,17 +37,19 @@ public sealed class BattlingProgram
     public readonly byte[] Image;
     /// <summary>The boot executable (PS-X EXE: load address at +24, image from +2048).</summary>
     public readonly byte[] Executable;
-    readonly uint _load;
+    readonly bool _japanese;
+    readonly int _dataDelta;
 
     public BattlingProgram(XenoDisc disc)
     {
         Disc=disc??throw new ArgumentNullException(nameof(disc));
         Executable=disc.Executable();
         if (Executable.Length<2048+28) throw new InvalidDataException("The boot executable has no header.");
-        _load=BinaryPrimitives.ReadUInt32LittleEndian(Executable.AsSpan(24));
+        _japanese=XenoExecutable.IsJapanese(Executable);
+        _dataDelta=_japanese ? -0x54 : 0;
         int id=(int)ExecutableWord(ModuleTable+Module*4);
         Image=XenoDisc.Unpack(KernelFile(ModuleDirectory,id));
-        if (Entry-Base+4>Image.Length || Word(Entry)!=EntryWord) throw new InvalidDataException("This disc does not hold the expected Battling program (kernel module 4).");
+        if (!_japanese && (Entry-Base+4>Image.Length || Word(Entry)!=EntryWord)) throw new InvalidDataException("This disc does not hold the expected Battling program (kernel module 4).");
     }
 
     /// <summary>800289d0 under the selection 80028470(directory, n): file id N is file dirs[directory] + N - 2.</summary>
@@ -84,7 +86,7 @@ public sealed class BattlingProgram
 
     int At(uint address, int size)
     {
-        long offset=(long)address-Base;
+        long offset=(long)address-Base + (address >= 0x80091000u ? _dataDelta : 0);
         if (offset<0 || offset+size>Image.Length) throw new InvalidDataException($"Address {address:x8} lies outside the Battling program.");
         return (int)offset;
     }
@@ -95,9 +97,9 @@ public sealed class BattlingProgram
 
     public ReadOnlySpan<byte> ExecutableBytes(uint address, int count)
     {
-        long offset=2048+(long)address-_load;
+        int offset=XenoExecutable.FileOffset(Executable, address);
         if (offset<2048 || offset+count>Executable.Length) throw new InvalidDataException($"Address {address:x8} lies outside the boot executable.");
-        return Executable.AsSpan((int)offset,count);
+        return Executable.AsSpan(offset,count);
     }
     public uint ExecutableWord(uint address)=>BinaryPrimitives.ReadUInt32LittleEndian(ExecutableBytes(address,4));
 

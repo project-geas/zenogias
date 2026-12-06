@@ -14,6 +14,9 @@ public static class FieldVram
     /// <summary>Field overlay: directory 0 file 14 (disc 1 entry 36, disc 2 entry 31; LZSS), loaded at 8006faf0.</summary>
     public const int OverlayDirectory = 0, OverlayFile = 14;
     public const uint OverlayBase = 0x8006faf0;
+    public const int JapanOverlayLength = 260413, JapanOverlayDelta = -0x1b8;
+    public static int OverlayOffset(byte[] overlay, uint usAddress) =>
+        checked((int)(usAddress - OverlayBase) + (overlay.Length == JapanOverlayLength ? JapanOverlayDelta : 0));
     /// <summary>
     /// 800776fc..80077754 upload eight shared TIMs through 80070340 with the 12-byte rows of 800adc44: pixel x, y,
     /// CLUT x, y and a CLUT width, height that replace the TIM's own CLUT size when non-zero (800703e8/80070400).
@@ -27,7 +30,7 @@ public static class FieldVram
 
     public static Placement[] ReadPlacements(byte[] overlay)
     {
-        int at = checked((int)(SharedPlacements - OverlayBase));
+        int at = OverlayOffset(overlay, SharedPlacements);
         if (at + SharedCount * 12 > overlay.Length) throw new InvalidDataException("Field overlay too short for the shared TIM placements at 800adc44.");
         var rows = new Placement[SharedCount];
         for (int index = 0; index < SharedCount; index++)

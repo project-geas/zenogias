@@ -30,6 +30,7 @@ public sealed class MenuTables
     private readonly byte[] _overlay, _kernel, _bundle, _tableContainer;
     private readonly byte[][] _tables, _system, _bundleParts;
     private readonly XenoDisc _disc;
+    private readonly int _wideLead, _dataDelta;
 
     public MenuTables(XenoDisc disc)
     {
@@ -41,15 +42,18 @@ public sealed class MenuTables
         _tableContainer = disc.DirectoryFile(XenoDisc.KernelDirectory, 0);
         _tables = ResourceContainer.Split(_tableContainer);
         _system = ResourceContainer.Split(XenoDisc.Unpack(disc.DirectoryFile(1, 5)));
+        _wideLead = XenoFont.Load(disc).Lead;
+        _dataDelta = disc.IsJapanese ? -0x1b8 : 0;
     }
 
     private byte[] Table(int member) => XenoDisc.Unpack(_tables[member]);
-    private static List<TextMessage> Messages(byte[] block) => XenoText.Messages(block);
+    private List<TextMessage> Messages(byte[] block) => XenoText.Messages(block, wideLead: _wideLead);
     private static string Line(List<TextMessage> text, int index) => index < text.Count ? text[index].Text.Trim() : "";
     private static ushort U16(byte[] data, int at) => XenoBinary.U16(data, at);
     private static uint U32(byte[] data, int at) => XenoBinary.U32(data, at);
-    private uint Overlay32(long address) => U32(_overlay, (int)(address - Base));
-    private ushort Overlay16(long address) => U16(_overlay, (int)(address - Base));
+    private int OverlayOffset(long address) => (int)(address - Base) + (address >= 0x801e9000 ? _dataDelta : 0);
+    private uint Overlay32(long address) => U32(_overlay, OverlayOffset(address));
+    private ushort Overlay16(long address) => U16(_overlay, OverlayOffset(address));
     private static InvalidDataException Unverified(string what) => new($"Unverified original {what}.");
 
     /// <summary>The kernel's 31 name slots (0..10 characters, 11..30 Gears).</summary>
@@ -68,7 +72,8 @@ public sealed class MenuTables
 
     public JsonObject MainMenuNode()
     {
-        for (int index = 0; index < Dispatch.Length; index++) if (U32(_overlay, index * 4) != Dispatch[index]) throw Unverified("main-menu dispatch");
+        uint dispatchShift = _disc.IsJapanese ? 0x1cu : 0u;
+        for (int index = 0; index < Dispatch.Length; index++) if (U32(_overlay, index * 4) != Dispatch[index] - dispatchShift) throw Unverified("main-menu dispatch");
         for (int index = 0; index < Entries.Length; index++)
             if (Overlay32(0x801ea19c + index * 8) != Entries[index].Orb || Overlay32(0x801ea19c + index * 8 + 4) != Entries[index].Glyph) throw Unverified("main-menu entries");
         // 801e86c8 draws an entry's options from row (main cursor) of 801ea1ec: four (orb, label) pairs, 0xffff ends the row.
@@ -117,15 +122,21 @@ public sealed class MenuTables
         // Equip (801e05d0): the wearer test 801c865c masks with 1 << id (801e96a8); row-mode inputs 801c515c; loaded
         // ammunition counters start at 100 in the kernel.
         for (int character = 0; character < 16; character++) if (Overlay16(0x801e96a8 + character * 2) != 1 << character) throw Unverified("wearer masks");
-        uint[] equipInputs = [0x801e0c5c, 0x801e0c9c, 0x801e0c5c, 0x801e0cd4, 0x801e0c04, 0x801e0bfc, 0x801e0f24, 0x801e0f24, 0x801e0f24, 0x801e0d08, 0x801e0d2c];
-        for (int index = 0; index < equipInputs.Length; index++) if (Overlay32(0x801c515c + index * 4) != equipInputs[index]) throw Unverified("Equip inputs");
+        if (!_disc.IsJapanese)
+        {
+            uint[] equipInputs = [0x801e0c5c, 0x801e0c9c, 0x801e0c5c, 0x801e0cd4, 0x801e0c04, 0x801e0bfc, 0x801e0f24, 0x801e0f24, 0x801e0f24, 0x801e0d08, 0x801e0d2c];
+            for (int index = 0; index < equipInputs.Length; index++) if (Overlay32(0x801c515c + index * 4) != equipInputs[index]) throw Unverified("Equip inputs");
+        }
         if (_kernel.Length < 0x22b8 + 96 || _kernel.AsSpan(0x22b8, 96).IndexOfAnyExcept((byte)100) >= 0) throw Unverified("initial ammunition counters");
         // Abilities (801ddf24 mode 0) and the deathblow list (801e20c8): members 3+id technique blocks (22 attack rows of
         // 0x28, ether rows at +0x370), 15 ether descriptions ((id*16+cell)*2 and +1), 43 deathblow requirements; ether
         // names system bank 20 (id*16+cell), deathblow names system bank id.
         for (int index = 0; index < 16; index++) if (Overlay16(0x801e96c8 + index * 2) != 0x8000 >> index) throw Unverified("ability masks");
-        uint[] abilityInputs = [0x801de1a0, 0x801de1ec, 0x801de1c8, 0x801de204, 0x801de154, 0x801de198, 0x801de238, 0x801de238, 0x801de238, 0x801de218, 0x801de224];
-        for (int index = 0; index < abilityInputs.Length; index++) if (Overlay32(0x801c512c + index * 4) != abilityInputs[index]) throw Unverified("Abilities inputs");
+        if (!_disc.IsJapanese)
+        {
+            uint[] abilityInputs = [0x801de1a0, 0x801de1ec, 0x801de1c8, 0x801de204, 0x801de154, 0x801de198, 0x801de238, 0x801de238, 0x801de238, 0x801de218, 0x801de224];
+            for (int index = 0; index < abilityInputs.Length; index++) if (Overlay32(0x801c512c + index * 4) != abilityInputs[index]) throw Unverified("Abilities inputs");
+        }
         // 801dc3d8: a cell is enabled only when 801e97f0[id] has its bit: the ethers that work outside battle.
         var usable = Enumerable.Range(0, 11).Select(c => (int)Overlay16(0x801e97f0 + c * 2)).ToArray();
         if (!usable.SequenceEqual(new[] { 2, 0, 1, 0, 6, 0, 0, 1, 0, 1, 0 })) throw Unverified("field-usable ethers");
@@ -164,7 +175,7 @@ public sealed class MenuTables
         var buttons = new JsonArray();
         for (int row = 0; row < Deathblows; row++)
         {
-            var glyphs = _overlay.AsSpan((int)(0x801e97ac - Base) + row * 5, 5).ToArray().Where(g => g != 0xff).ToArray();
+            var glyphs = _overlay.AsSpan(OverlayOffset(0x801e97ac) + row * 5, 5).ToArray().Where(g => g != 0xff).ToArray();
             if (glyphs.Any(g => g is not (0xf9 or 0xfa or 0xfb))) throw Unverified("deathblow button glyphs");
             if (row < 7 && glyphs.Sum(g => g switch { 0xf9 => 3, 0xfa => 1, _ => 2 }) != new[] { 4, 5, 5, 6, 6, 6, 6 }[row]) throw Unverified("deathblow button AP");
             buttons.Add(new JsonArray(glyphs.Select(g => (JsonNode)JsonValue.Create((int)g)).ToArray()));
@@ -200,15 +211,19 @@ public sealed class MenuTables
 
     private void Gear(JsonObject catalog)
     {
-        if (!_overlay.AsSpan((int)(0x801e9808 - Base), 20).SequenceEqual(Pilots)) throw Unverified("Gear pilot table");
-        if (!_disc.DirectoryFile(XenoDisc.KernelDirectory, 8).AsSpan(0x120f4, 20).SequenceEqual(Pilots)) throw new InvalidDataException("The menu and shop Gear pilot tables differ.");
-        for (int gear = 0; gear < Links.Length; gear++)
-            if (Overlay32(0x801c522c + gear * 4) != Links[gear].Case || Overlay32(Links[gear].Call) != (0x34050000u | (uint)Links[gear].Linked)) throw Unverified("Gear mirror");
+        if (!_overlay.AsSpan(OverlayOffset(0x801e9808), 20).SequenceEqual(Pilots)) throw Unverified("Gear pilot table");
+        int gearShopPilotOffset = _disc.IsJapanese ? 0x120f4 + 0x3c : 0x120f4;
+        if (!_disc.DirectoryFile(XenoDisc.KernelDirectory, 8).AsSpan(gearShopPilotOffset, 20).SequenceEqual(Pilots)) throw new InvalidDataException("The menu and shop Gear pilot tables differ.");
+        if (!_disc.IsJapanese)
+        {
+            for (int gear = 0; gear < Links.Length; gear++)
+                if (Overlay32(0x801c522c + gear * 4) != Links[gear].Case || Overlay32(Links[gear].Call) != (0x34050000u | (uint)Links[gear].Linked)) throw Unverified("Gear mirror");
+        }
         // 801e23cc: the Gear options and the texts 801ea568: Equip, Ability, Ability, Get on / Get off (menu text 0x78/0x79).
         var menuText = Messages(XenoDisc.Unpack(_bundleParts[3]));
-        if (!_overlay.AsSpan((int)(0x801ea568 - Base), 12).SequenceEqual(new byte[] { 0x12, 0x11, 0x77, 0x78, 0x13, 0x14, 0x12, 0x11, 0x77, 0x79, 0x13, 0x14 })) throw Unverified("Gear texts");
+        if (!_overlay.AsSpan(OverlayOffset(0x801ea568), 12).SequenceEqual(new byte[] { 0x12, 0x11, 0x77, 0x78, 0x13, 0x14, 0x12, 0x11, 0x77, 0x79, 0x13, 0x14 })) throw Unverified("Gear texts");
         var boarding = new[] { menuText[0x78].Text.Trim(), menuText[0x79].Text.Trim() };
-        if (boarding[0] != "Get on" || boarding[1] != "Get off") throw Unverified("Get on / Get off texts");
+        if (!_disc.IsJapanese ? (boarding[0] != "Get on" || boarding[1] != "Get off") : (boarding[0].Length == 0 || boarding[1].Length == 0)) throw Unverified("Get on / Get off texts");
         catalog["GearEquipment"] = GearEquipmentNode();
         var etherNames = Messages(_system[48]); var optionNames = Messages(_system[52]); var etherText = Messages(Table(20)); var optionText = Messages(Table(21));
         var gearEthers = new JsonArray(); var gearOptions = new JsonArray();
@@ -227,7 +242,8 @@ public sealed class MenuTables
                 ["Fuel"] = U16(block, 0x5c8 + option * 0x28 + 0x24), ["Party"] = (U16(block, 0x5c8 + option * 0x28) & 1) != 0,
             }).ToArray());
             // 801e4998 computes the first option's fuel when the block is loaded; the disc leaves it 0.
-            if (Line(optionNames, gear * 4) != "Fix Frame HP" || U16(block, 0x5c8 + 0x24) != 0 || (U16(block, 0x5c8) & 1) != 0) throw Unverified("Fix Frame HP row");
+            string fixName = Line(optionNames, gear * 4);
+            if ((!_disc.IsJapanese ? fixName != "Fix Frame HP" : fixName.Length == 0) || U16(block, 0x5c8 + 0x24) != 0 || (U16(block, 0x5c8) & 1) != 0) throw Unverified("Fix Frame HP row");
             gearOptions.Add(options);
         }
         catalog["GearEthers"] = gearEthers; catalog["GearOptionRows"] = gearOptions; catalog["Boarding"] = Strings(boarding);

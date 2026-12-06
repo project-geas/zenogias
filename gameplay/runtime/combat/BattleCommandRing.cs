@@ -36,14 +36,14 @@ public sealed class CommandRingTables
             for (int row = 0; ; row++)
             {
                 if (row == 128) throw new InvalidDataException($"Command ring layout {layout} at {pointer:x8} is unterminated.");
-                uint at = pointer + (uint)row * 8; int glyph = (ushort)overlay.Half(at);
+                uint at = pointer + (uint)row * 8; int glyph = (ushort)overlay.PointerHalf(at);
                 if (glyph == 0xffff) break;
-                list.Add(new(glyph, overlay.Half(at + 2), overlay.Half(at + 4), (ushort)overlay.Half(at + 6)));
+                list.Add(new(glyph, overlay.PointerHalf(at + 2), overlay.PointerHalf(at + 4), (ushort)overlay.PointerHalf(at + 6)));
             }
             rows[layout] = list.ToArray();
         }
         var entries = new byte[Pages][];
-        for (int page = 0; page < Pages; page++) entries[page] = overlay.Bytes(overlay.Word(0x800c3000 + (uint)page * 4), 4).ToArray();
+        for (int page = 0; page < Pages; page++) entries[page] = overlay.PointerBytes(overlay.Word(0x800c3000 + (uint)page * 4), 4).ToArray();
         var masks = new int[Masks];
         for (int k = 0; k < Masks; k++) masks[k] = (ushort)overlay.Half(0x800c3234 + (uint)k * 2);
         return new(rows, entries, masks, overlay.Bytes(0x800c3202, 0x30).ToArray());

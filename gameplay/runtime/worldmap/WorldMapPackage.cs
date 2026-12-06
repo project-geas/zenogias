@@ -198,9 +198,10 @@ public sealed class WorldMapPackage
         // A name that is not plain text (live campaign text, or a code with no glyph) is kept undecoded with the reason; only its
         // prompt is refused.
         var names = Section("names").ToArray(); Names = new string?[XenoText.Count(names)];
+        int wideLead = Program.IsJapanese ? 248 : XenoText.WideLead;
         for (int name = 0; name < Names.Length; name++)
         {
-            try { Names[name] = XenoText.PlainMessage(names, name); }
+            try { Names[name] = XenoText.PlainMessage(names, name, wideLead); }
             catch (Exception error) when (error is NotSupportedException or InvalidDataException) { LiveNames[name] = error.Message; }
         }
         // Groups 0..2 are the movers' (80094238 with the group of the party, Gear or Yggdrasil). Group 3 is read only by the

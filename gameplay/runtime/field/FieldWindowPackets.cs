@@ -74,15 +74,15 @@ public sealed class FieldWindowPackets
     {
         Rectangle Read(uint address)
         {
-            int at = checked((int)(address - FieldVram.OverlayBase));
+            int at = Xeno.Disc.FieldVram.OverlayOffset(overlay, address);
             if (at < 0 || at + 8 > overlay.Length) throw new InvalidDataException($"Field overlay too short for the window rectangle at {address:x8}.");
             short S(int offset) => BinaryPrimitives.ReadInt16LittleEndian(overlay.AsSpan(at + offset));
             return new(S(0), S(2), S(4), S(6));
         }
         for (int i = 0; i < 8; i++) Pieces[i] = Read(0x800ade9cu + (uint)i * 8);
         for (int i = 0; i < 5; i++) { Cursor[i] = Read(0x800adedcu + (uint)i * 8); Marker[i] = Read(0x800adf04u + (uint)i * 8); }
-        for (int i = 0; i < 6; i++) { int at = (int)(0x800adf34u - FieldVram.OverlayBase) + i * 4; Portraits[i] = (overlay[at], overlay[at + 2]); }
-        for (int i = 0; i < 4; i++) { int at = (int)(0x800adf54u - FieldVram.OverlayBase) + i * 4; TextStrips[i] = (BinaryPrimitives.ReadUInt16LittleEndian(overlay.AsSpan(at)), BinaryPrimitives.ReadUInt16LittleEndian(overlay.AsSpan(at + 2))); }
+        for (int i = 0; i < 6; i++) { int at = Xeno.Disc.FieldVram.OverlayOffset(overlay, 0x800adf34u) + i * 4; Portraits[i] = (overlay[at], overlay[at + 2]); }
+        for (int i = 0; i < 4; i++) { int at = Xeno.Disc.FieldVram.OverlayOffset(overlay, 0x800adf54u) + i * 4; TextStrips[i] = (BinaryPrimitives.ReadUInt16LittleEndian(overlay.AsSpan(at)), BinaryPrimitives.ReadUInt16LittleEndian(overlay.AsSpan(at + 2))); }
     }
 
     /// <summary>80033698(0x100, 0xf0): LoadImage of the executable's 32 text colours (80050190) at (256, 240).</summary>
@@ -91,9 +91,9 @@ public sealed class FieldWindowPackets
     /// <summary>80033698(x, y): LoadImage of the executable's 32 text colours (80050190) at (x, y).</summary>
     public static void UploadTextPalette(Xeno.Disc.PsxVram vram, byte[] executable, int x, int y)
     {
-        uint load = BinaryPrimitives.ReadUInt32LittleEndian(executable.AsSpan(24));
+        int offset = Xeno.Disc.XenoExecutable.FileOffset(executable, 0x80050190u);
         var palette = new ushort[32];
-        for (int i = 0; i < 32; i++) palette[i] = BinaryPrimitives.ReadUInt16LittleEndian(executable.AsSpan((int)(0x80050190u - load) + 2048 + i * 2));
+        for (int i = 0; i < 32; i++) palette[i] = BinaryPrimitives.ReadUInt16LittleEndian(executable.AsSpan(offset + i * 2));
         vram.Write(x, y, 32, 1, palette);
     }
 

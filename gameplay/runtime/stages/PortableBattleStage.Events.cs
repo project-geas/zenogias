@@ -37,10 +37,13 @@ public sealed partial class PortableBattleStage
         _kernelNames = XenoNames.Load(disc);
         _windowPackets = new FieldWindowPackets(_fieldOverlay);
         _dialogueWindows.SpeedOverride = FieldTextWindow.ReadSpeedOverride(disc.Executable());
+        var font = XenoFont.Load(disc);
+        var systemText = XenoDisc.Unpack(disc.DirectoryFile(1, 5));
+        var nameCodes = new XenoNameCodes(ResourceContainer.Split(systemText)[27], font.Lead);
         _textSource = new FieldTextSource(
-            XenoFont.Load(disc),
-            XenoDisc.Unpack(disc.DirectoryFile(1, 5)),
-            slot => XenoText.Encode(ResolveBattleCharacterName(slot)),
+            font,
+            systemText,
+            slot => nameCodes.EncodeDialogueName(ResolveBattleCharacterName(slot)),
             _world.PartyIdentity,
             FieldTextSource.ButtonMap(disc.Executable()),
             LabelRaster.Fallback(disc));

@@ -33,17 +33,22 @@ public interface IXenoDiscSource : IDisposable
     byte[] Executable();
 }
 
+public enum XenoDiscRegion { NorthAmerica, Japan }
+
 /// <summary>The one disc reader the runtime uses. Every decoder and interpreter reads original files through it.</summary>
 public sealed class XenoDisc : IDisposable
 {
     public const int FileTableDirectory = 4, MovieDirectory = 25, KernelDirectory = 16;
     private readonly IXenoDiscSource _source;
+    private XenoDiscRegion? _region;
     public XenoDisc(IXenoDiscSource source) { _source = source; }
     public static XenoDisc OpenImage(string path) => new(new XenoDiscImage(path));
     public static XenoDisc OpenInstalled(string folder, XenoDiscVerification verification = XenoDiscVerification.Sizes) => new(new XenoDiscInstall(folder, verification));
 
     public string Identifier => _source.Identifier;
     public int DiscNumber => XenoDiscImage.DiscNumberOf(Identifier);
+    public XenoDiscRegion Region => _region ??= XenoDiscImage.RegionOfExecutable(Executable());
+    public bool IsJapanese => Region == XenoDiscRegion.Japan;
     public IReadOnlyList<(int Sector, int Size)> Entries => _source.Entries;
     public IReadOnlyList<short> Directories => _source.Directories;
     public static bool IsEmpty((int Sector, int Size) entry) => entry.Size <= 0 || entry.Sector is 0 or 0xffffff;
@@ -110,6 +115,18 @@ public sealed class XenoDiscImage : IXenoDiscSource
         "DS02_XENOGEARS" => 2,
         _ => throw new InvalidDataException($"Unknown Xenogears disc identifier '{identifier}'."),
     };
+
+    /// <summary>Detects the PlayStation region from the PS-X EXE header marker at offset 0x4c (Japan vs North America).</summary>
+    public static XenoDiscRegion RegionOfExecutable(ReadOnlySpan<byte> executable)
+    {
+        if (executable.Length >= 0x80)
+        {
+            var header = Encoding.ASCII.GetString(executable.Slice(0x4c, Math.Min(0x50, executable.Length - 0x4c)));
+            if (header.Contains("for Japan area", StringComparison.OrdinalIgnoreCase)) return XenoDiscRegion.Japan;
+            if (header.Contains("for North America area", StringComparison.OrdinalIgnoreCase)) return XenoDiscRegion.NorthAmerica;
+        }
+        return XenoDiscRegion.NorthAmerica;
+    }
 
     /// <summary>The BIN a CUE sheet names (single-track raw images only); any other path is returned unchanged.</summary>
     public static string ResolveImage(string path)
@@ -326,7 +343,7 @@ public sealed class XenoDiscImage : IXenoDiscSource
             offset += length;
         }
         if (!files.TryGetValue("SYSTEM.CNF;1", out var configuration)) throw new InvalidDataException("Missing disc boot configuration.");
-        var boot = Regex.Match(Encoding.ASCII.GetString(Read(configuration.Item1, configuration.Item2)), @"(?im)^\s*BOOT\s*=\s*cdrom:\\([^\\\r\n]+)\s*$");
+        var boot = Regex.Match(Encoding.ASCII.GetString(Read(configuration.Item1, configuration.Item2)), @"(?im)^\s*BOOT\s*=\s*cdrom:\\?([^\\\r\n]+)\s*$");
         if (!boot.Success || !files.TryGetValue(boot.Groups[1].Value.Trim().ToUpperInvariant(), out var executable)) throw new InvalidDataException("Missing root boot executable.");
         var raw = Read(executable.Item1, executable.Item2);
         if (raw.Length < 2048 || !raw.AsSpan(0, 8).SequenceEqual("PS-X EXE"u8) || BinaryPrimitives.ReadUInt32LittleEndian(raw.AsSpan(28)) > raw.Length - 2048) throw new InvalidDataException("Truncated original boot executable.");

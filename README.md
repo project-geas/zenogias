@@ -117,6 +117,17 @@ both the data-level changes and the executable/overlay options work automaticall
 
 See [Perfect Works Build details](docs/BOOT_RUNTIME.md#perfect-works-build-discs) for exact addresses and verification.
 
+### Japanese disc support
+
+Original Japanese PlayStation disc images (`SLPS-01160` / `SLPS-01161`) can be installed through the normal first-run
+installer (both discs must come from the same region). The runtime detects the disc region from the PS-X EXE header and
+maps the Japanese boot executable (`SLPS_011.60` / `SLPS_011.61`), sound driver, overlays (`0036` field, `0037` world
+map, `0038` battle, `2597`/`2598`/`2599`/`2601`/`2602` menus, and Battling module 4), 1,785-glyph kana/kanji dialogue
+font (`Lead = 248`), `system[27]` character-name translation, metric weights, and `BISLPS-01160` memory-card save names
+through the same single-path C# runtime.
+
+See [Japanese discs](docs/BOOT_RUNTIME.md#japanese-discs) for address mappings and verification.
+
 ## Disc 1: played through
 
 The disc 1 route has been played from New Game to the disc change (story

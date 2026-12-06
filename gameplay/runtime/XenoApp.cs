@@ -27,7 +27,7 @@ public sealed class XenoApp : IGameApp
         Title: "Xenogears",
         LegacyAppDataName: "Xeno",
         DefaultInstallSubdir: "xenogears",
-        InstallPrompt: "This game runs only from your own copy of Xenogears (US, SLUS-00664 / SLUS-00669).\n"
+        InstallPrompt: "This game runs only from your own copy of Xenogears (US SLUS-00664 / SLUS-00669 or Japan SLPS-01160 / SLPS-01161).\n"
             + "Choose both disc images. Their files are copied and SHA-256 verified on this computer. Nothing from the discs is included with this game.",
         FileFilter: "*.bin,*.cue,*.img ; PlayStation disc images",
         FileDialogTitle: "Choose your Xenogears disc image",

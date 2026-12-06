@@ -63,7 +63,7 @@ public sealed class FieldTextWindow
     /// replace it with <c>ori $v0, $zero, N</c> (340200NN).</summary>
     public static byte? ReadSpeedOverride(byte[] executable)
     {
-        if (executable.Length < 0x800) return null;
+        if (executable.Length < 0x800 || Xeno.Disc.XenoExecutable.IsJapanese(executable)) return null;
         uint load = BinaryPrimitives.ReadUInt32LittleEndian(executable.AsSpan(0x18));
         long at = 0x800L + 0x80034964u - load;
         if (at < 0 || at + 4 > executable.Length) return null;
@@ -120,6 +120,7 @@ public sealed class FieldTextWindow
     /// <summary>The VRAM part of a line record that writes strip line <paramref name="k"/> (80032f54 / 80033ec8).</summary>
     private LineSlot Slot(int row, int k) => new() { V = (byte)(row + 13 * (k / 2)), Clut = (k & 1) != 0 ? ClutOdd : ClutEven, Plane = (byte)(k & 1), RectY = (short)(row + 13 * (k / 2)) };
 
+    private int _fontLead = Xeno.Disc.XenoText.WideLead;
     /// <summary>The lines as drawn (80034888 draws line +0x16 first): one text line each, glyphs through the one text decoder's
     /// character map, wide glyphs (lead byte) in the plane <see cref="Xeno.Disc.XenoText.WidePlane"/>.</summary>
     public string Shown()
@@ -129,7 +130,7 @@ public sealed class FieldTextWindow
         {
             if (row != 0) text.Append('\n');
             foreach (var (lead, code) in LineGlyphs[(Top + row) % Lines])
-                text.Append(lead == 0 ? Xeno.Disc.XenoText.Character(code) : char.ConvertFromUtf32(Xeno.Disc.XenoText.WidePlane + (lead - Xeno.Disc.XenoText.WideLead) * 256 + code));
+                text.Append(lead == 0 ? Xeno.Disc.XenoText.Character(code) : char.ConvertFromUtf32(Xeno.Disc.XenoText.WidePlane + (lead - _fontLead) * 256 + code));
         }
         return text.ToString();
     }
@@ -266,6 +267,7 @@ public sealed class FieldTextWindow
                     continue;
             }
             int lead = 0, code = value, length = 1;
+            _fontLead = source.FontLead;
             if (value >= source.FontLead) { lead = value; code = Cursor[1]; length = 2; }
             int width = lead == 0 ? (code - source.FontBase < source.FontNarrow ? 2 : 3) : lead == source.FontLead ? (code < source.FontTrail ? 2 : 3) : 3;
             if (Width < Column + width) { Column = (short)(Column + width); return; }
@@ -393,8 +395,7 @@ public sealed class FieldTextSource(Xeno.Disc.XenoFont font, byte[] system, Func
     /// <summary>The button map as the pad init leaves it, from the boot executable's bytes at 80050238.</summary>
     public static byte[] ButtonMap(byte[] executable)
     {
-        uint load = XenoBinary.U32(executable, 24);
-        var map = executable.AsSpan((int)(0x80050238u - load) + 2048, 0x100).ToArray();
+        var map = executable.AsSpan(Xeno.Disc.XenoExecutable.FileOffset(executable, 0x80050238u), 0x100).ToArray();
         for (int index = 0; index < 8; index++) map[index] = (byte)index;
         map[0] = 1;
         return map;

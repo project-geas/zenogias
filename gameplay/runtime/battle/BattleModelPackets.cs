@@ -78,12 +78,11 @@ public static class BattleModelPackets
         public static StaticLights FromExecutable(byte[] executable)
         {
             if (executable.Length < 2048 + 28) throw new System.IO.InvalidDataException("The boot executable has no header.");
-            long load = BinaryPrimitives.ReadUInt32LittleEndian(executable.AsSpan(24));
             GteMatrix At(uint address)
             {
-                long offset = 2048 + address - load;
+                int offset = Xeno.Disc.XenoExecutable.FileOffset(executable, address);
                 if (offset < 2048 || offset + 18 > executable.Length) throw new System.IO.InvalidDataException($"The matrix {address:x8} lies outside the boot executable.");
-                short S(int i) => BinaryPrimitives.ReadInt16LittleEndian(executable.AsSpan((int)offset + i * 2));
+                short S(int i) => BinaryPrimitives.ReadInt16LittleEndian(executable.AsSpan(offset + i * 2));
                 return new(S(0), S(1), S(2), S(3), S(4), S(5), S(6), S(7), S(8), 0, 0, 0);
             }
             return new(At(0x8004fda0), At(0x8004fd80));

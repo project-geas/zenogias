@@ -30,19 +30,22 @@ public sealed class DeathblowDisplayTables
     public static DeathblowDisplayTables Read(BattleOverlayTables overlay)
     {
         var codes = new byte[Patterns][];
-        for (uint i = 0; i < Patterns; i++) codes[i] = overlay.Bytes(overlay.Word(0x800c3160 + 4 * i), Width).ToArray();
+        for (uint i = 0; i < Patterns; i++) codes[i] = overlay.PointerBytes(overlay.Word(0x800c3160 + 4 * i), Width).ToArray();
         var rows = new byte[Loadouts][];
-        for (uint i = 0; i < Loadouts; i++) rows[i] = overlay.Bytes(overlay.Word(0x800c31ac + 4 * i), RowBytes).ToArray();
+        for (uint i = 0; i < Loadouts; i++) rows[i] = overlay.PointerBytes(overlay.Word(0x800c31ac + 4 * i), RowBytes).ToArray();
         var masks = new int[16];
         for (uint i = 0; i < 16; i++) masks[i] = (ushort)overlay.Half(0x800c3468 + 2 * i);
         // 800866fc: s3 < 9 dispatches through 800702f0; the ladder 80086728.. adds one per instruction up to 80086740.
+        uint ladderStart = overlay.IsJapanese ? 0x80085a34u : 0x80086728u;
+        uint ladderEnd = overlay.IsJapanese ? 0x80085a4cu : 0x80086740u;
+        uint ladderSkip = overlay.IsJapanese ? 0x80085c04u : 0x800868fcu;
         var second = new int[Patterns];
         for (uint p = 0; p < Patterns; p++)
         {
             if (p >= 9) { second[p] = -1; continue; }
             uint target = overlay.Word(0x800702f0 + 4 * p);
-            second[p] = target is >= 0x80086728 and <= 0x80086740 && (target & 3) == 0 ? (int)((0x80086740 - target) / 4) : -1;
-            if (second[p] < 0 && target != 0x800868fc) throw new InvalidDataException($"Unverified Deathblow display dispatch {target:x8} for pattern {p}.");
+            second[p] = target >= ladderStart && target <= ladderEnd && (target & 3) == 0 ? (int)((ladderEnd - target) / 4) : -1;
+            if (second[p] < 0 && target != ladderSkip) throw new InvalidDataException($"Unverified Deathblow display dispatch {target:x8} for pattern {p}.");
         }
         return new(codes, rows, masks, second, overlay.Bytes(0x800c34cc, 16).ToArray());
     }

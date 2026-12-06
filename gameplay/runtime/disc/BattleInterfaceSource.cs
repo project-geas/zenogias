@@ -66,7 +66,7 @@ public static class BattleInterfaceSource
         var set = disc.DirectoryFile(13, enemySet * 2);
         int start = BinaryPrimitives.ReadUInt16LittleEndian(set.AsSpan(0x30));
         var names = set.AsSpan(start).ToArray();
-        for (int index = 0; index < Entries(names, 256); index++) if (Entry(names, index) is { } text) labels[index.ToString(System.Globalization.CultureInfo.InvariantCulture)] = text;
+        for (int index = 0; index < Entries(names, 256); index++) if (Entry(names, index, font.Lead) is { } text) labels[index.ToString(System.Globalization.CultureInfo.InvariantCulture)] = text;
         var rasters = new Dictionary<string, RgbaImage>(StringComparer.Ordinal);
         foreach (var (key, text) in labels)
         {
@@ -121,15 +121,15 @@ public static class BattleInterfaceSource
         foreach (var (category, member) in new[] { (0, 22), (1, 23), (2, 17), (3, 50), (4, 51) })
         {
             int count = Math.Min(Entries(system[member], 512), 256);
-            for (int id = 1; id < count; id++) if (Entry(system[member], id) is { } name) labels[(category * 256 + id).ToString(System.Globalization.CultureInfo.InvariantCulture)] = name;
+            for (int id = 1; id < count; id++) if (Entry(system[member], id, font.Lead) is { } name) labels[(category * 256 + id).ToString(System.Globalization.CultureInfo.InvariantCulture)] = name;
         }
         for (int character = 0; character < 11; character++)
             for (int bit = 0; bit < 16; bit++)
             {
-                if (bit < Entries(system[character], 512) && Entry(system[character], bit) is { } chi) labels[$"ability.0.{character}.{bit}"] = chi;
-                if (Entry(system[20], character * 16 + bit) is { } ether) labels[$"ability.1.{character}.{bit}"] = ether;
+                if (bit < Entries(system[character], 512) && Entry(system[character], bit, font.Lead) is { } chi) labels[$"ability.0.{character}.{bit}"] = chi;
+                if (Entry(system[20], character * 16 + bit, font.Lead) is { } ether) labels[$"ability.1.{character}.{bit}"] = ether;
             }
-        foreach (var (name, id) in new[] { ("heading.items", 20), ("heading.gold", 21), ("heading.learned", 24) }) if (Entry(system[18], id) is { } text) labels[name] = text;
+        foreach (var (name, id) in new[] { ("heading.items", 20), ("heading.gold", 21), ("heading.learned", 24) }) if (Entry(system[18], id, font.Lead) is { } text) labels[name] = text;
         for (int quantity = 1; quantity <= 8; quantity++) labels[$"quantity.{quantity}"] = [(byte)(22 + quantity)];
         var rasters = new Dictionary<string, RgbaImage>(StringComparer.Ordinal);
         foreach (var (key, text) in labels) if (LabelRaster.Render(font, text, disc) is { } image) rasters[key] = image;
@@ -182,9 +182,10 @@ public static class BattleInterfaceSource
     /// colours at +4 per corner for G3). As drawn untextured and unlit, in engine units (x / 64, -y / 64, z / 64).</summary>
     public static MeshModel TargetMarker(byte[] executable)
     {
-        const int Start = 0xcf6c, Size = 368;
-        if (executable.Length < Start + Size) throw new InvalidDataException("The boot executable has no target-cursor packets.");
-        var marker = executable.AsSpan(Start, Size).ToArray();
+        const int Size = 368;
+        int start = XenoExecutable.FileOffset(executable, 0x8001c76cu);
+        if (start < 0 || executable.Length < start + Size) throw new InvalidDataException("The boot executable has no target-cursor packets.");
+        var marker = executable.AsSpan(start, Size).ToArray();
         int I(int at) => BinaryPrimitives.ReadInt32LittleEndian(marker.AsSpan(at));
         if (I(8) != 1) throw new InvalidDataException("The target cursor has more than one packet sub-buffer.");
         int vertexOffset = I(12), vertexCount = I(16), packetOffset = I(28), packetCount = I(32);
@@ -220,14 +221,25 @@ public static class BattleInterfaceSource
 
     /// <summary>Entry <paramref name="index"/> of a text table up to its 0, or null when it lies beyond the table or is an
     /// unassigned retail entry (empty or a single 01).</summary>
-    public static byte[]? Entry(byte[] table, int index)
+    public static byte[]? Entry(byte[] table, int index, int wideLead = XenoText.WideLead)
     {
         int count = Entries(table, 1024);
         if ((uint)index >= count) return null;
         int offset = BinaryPrimitives.ReadUInt16LittleEndian(table.AsSpan(4 + index * 2));
         if (offset < 4 + count * 2 || offset >= table.Length) throw new InvalidDataException($"Text table entry {index} offset {offset:#x} is invalid.");
-        int end = Array.IndexOf(table, (byte)0, offset);
-        if (end < 0) throw new InvalidDataException($"Text table entry {index} is unterminated.");
+        int end = offset;
+        while (end < table.Length)
+        {
+            byte b = table[end];
+            if (b == 0) break;
+            if (b == 0x0f && end + 1 < table.Length)
+                end += table[end + 1] == 4 ? 2 : 3;
+            else if (wideLead != 0 && b >= wideLead)
+                end += 2;
+            else
+                end++;
+        }
+        if (end >= table.Length || table[end] != 0) throw new InvalidDataException($"Text table entry {index} is unterminated.");
         var text = table.AsSpan(offset, end - offset).ToArray();
         return text.Length == 0 || text is [1] ? null : text;
     }
@@ -313,8 +325,7 @@ public static class LabelRaster
     public static byte[] Fallback(XenoDisc disc)
     {
         var executable = disc.Executable();
-        long load = BinaryPrimitives.ReadUInt32LittleEndian(executable.AsSpan(24)), at = 2048 + 0x800501d0L - load;
-        return executable.AsSpan((int)at, 22).ToArray();
+        return executable.AsSpan(XenoExecutable.FileOffset(executable, 0x800501d0u), 22).ToArray();
     }
 
     /// <summary>

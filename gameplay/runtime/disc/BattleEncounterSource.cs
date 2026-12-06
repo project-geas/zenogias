@@ -307,11 +307,11 @@ public static class BattleEncounterSource
             w.WriteEndArray();
         }
         w.WriteEndObject();
-        uint load = BinaryPrimitives.ReadUInt32LittleEndian(executable.AsSpan(24));
+        int sineOffset = XenoExecutable.FileOffset(executable, 0x800523f0u);
         w.WriteStartArray("marker_colors");
         for (int phase = 0; phase < 64; phase++)
         {
-            int at = checked((int)(2048 + 0x800523f0u - load) + phase * 64 * 4);
+            int at = sineOffset + phase * 64 * 4;
             w.WriteNumberValue(Math.Min(255, ((BinaryPrimitives.ReadInt16LittleEndian(executable.AsSpan(at)) + 4096) >> 6) + 128));
         }
         w.WriteEndArray();

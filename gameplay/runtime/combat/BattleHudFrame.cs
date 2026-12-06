@@ -45,7 +45,7 @@ public sealed class BattleHudSource
     { Messages = messages; Disc = disc; Glyphs = glyphs; Vram = vram; Columns = columns; Offsets = offsets; Ring = ring; Deathblows = deathblows; Font = font; System = system; }
 
     /// <summary>80033784(character, row): the character's Deathblow name, system text bank [character] entry row.</summary>
-    public byte[]? DeathblowName(int character, int row) => (uint)character < (uint)System.Length ? BattleInterfaceSource.Entry(System[character], row) : null;
+    public byte[]? DeathblowName(int character, int row) => (uint)character < (uint)System.Length ? BattleInterfaceSource.Entry(System[character], row, Font.Lead) : null;
 
     /// <summary>The labels and their windows over this VRAM (8007819c's set-up).</summary>
     public BattleHudLabels Labels() => new(Vram, Font, new BattleWindowFrame(Glyphs), Disc);
@@ -75,9 +75,9 @@ public sealed class BattleHudSource
     public static void UploadTextPalette(XenoDisc disc, PsxVram vram)
     {
         var executable = disc.Executable();
-        uint load = global::System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(executable.AsSpan(24));
+        int offset = XenoExecutable.FileOffset(executable, 0x80050190u);
         var palette = new ushort[32];
-        for (int i = 0; i < 32; i++) palette[i] = global::System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(executable.AsSpan((int)(2048 + 0x80050190u - load) + 2 * i));
+        for (int i = 0; i < 32; i++) palette[i] = global::System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(executable.AsSpan(offset + 2 * i));
         vram.Write(0, 0x1f0, 32, 1, palette);
     }
 

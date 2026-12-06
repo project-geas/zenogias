@@ -41,20 +41,36 @@ public sealed class BattleOverlayTables
     public const int Directory = 1, File = 14;
     /// <summary>The party characters (800d2d24 holds 0..10).</summary>
     public const int PartyCharacters = 11;
-    public const uint Base = 0x8006faf0;
+    public const uint Base = 0x8006faf0, JapanBase = 0x8006f180;
     public byte[] Image { get; }
-    public BattleOverlayTables(XenoDisc disc) { Image = XenoDisc.Unpack(disc.DirectoryFile(Directory, File)); }
-    private int At(uint address) => address >= Base && address - Base < Image.Length ? (int)(address - Base) : throw new InvalidDataException($"Address {address:x8} is outside the battle overlay.");
+    public bool IsJapanese { get; }
+    public uint RuntimeBase => IsJapanese ? JapanBase : Base;
+    public BattleOverlayTables(XenoDisc disc) { Image = XenoDisc.Unpack(disc.DirectoryFile(Directory, File)); IsJapanese = disc.IsJapanese; }
+    private int At(uint address)
+    {
+        long offset;
+        if (!IsJapanese) offset = address - Base;
+        else if (address >= 0x800c34b4u) offset = address - Base + 0xa8;
+        else if (address >= 0x800c3468u && address < 0x800c3488u) offset = (0x800c3234u - Base) + 0xf0 + (address - 0x800c3468u);
+        else if (address >= 0x800c2000u) offset = address - Base + 0xf0;
+        else if (address >= 0x80070280u && address < 0x80070320u) offset = address - Base - 0x40;
+        else offset = address - Base;
+        return offset >= 0 && offset < Image.Length ? (int)offset : throw new InvalidDataException($"Address {address:x8} is outside the battle overlay.");
+    }
+    private int AtPointer(uint pointer) => pointer >= RuntimeBase && pointer - RuntimeBase < Image.Length ? (int)(pointer - RuntimeBase) : throw new InvalidDataException($"Pointer {pointer:x8} is outside the battle overlay.");
     public uint Word(uint address) => BinaryPrimitives.ReadUInt32LittleEndian(Image.AsSpan(At(address)));
     public short Half(uint address) => BinaryPrimitives.ReadInt16LittleEndian(Image.AsSpan(At(address)));
     public ReadOnlySpan<byte> Bytes(uint address, int count) => Image.AsSpan(At(address), count);
+    public uint PointerWord(uint pointer) => BinaryPrimitives.ReadUInt32LittleEndian(Image.AsSpan(AtPointer(pointer)));
+    public short PointerHalf(uint pointer) => BinaryPrimitives.ReadInt16LittleEndian(Image.AsSpan(AtPointer(pointer)));
+    public ReadOnlySpan<byte> PointerBytes(uint pointer, int count) => Image.AsSpan(AtPointer(pointer), count);
 
     /// <summary>8009564c: foot/general damage cap (<c>ori $s0, $zero, 9999</c> = 3410270f in retail; 0 when uncapped).</summary>
-    public int FootDamageCap => ReadDamageCap(0x8009564c);
+    public int FootDamageCap => IsJapanese ? 9999 : ReadDamageCap(0x8009564c);
     /// <summary>8009d310: Gear damage cap (<c>ori $s0, $zero, 9999</c> = 3410270f in retail; 0 when uncapped).</summary>
-    public int GearDamageCap => ReadDamageCap(0x8009d310);
+    public int GearDamageCap => IsJapanese ? 9999 : ReadDamageCap(0x8009d310);
     /// <summary>800c13c0: battle screen flash timer load (92040003 in retail; low half zeroed when battle flashes are disabled).</summary>
-    public bool BattleFlashesDisabled => (Word(0x800c13c0) & 0xffff) == 0;
+    public bool BattleFlashesDisabled => !IsJapanese && (Word(0x800c13c0) & 0xffff) == 0;
 
     private int ReadDamageCap(uint address)
     {
@@ -68,7 +84,7 @@ public sealed class BattleOverlayTables
     public int[] SplineWeights()
     {
         uint table = Word(0x800c3a68); var weights = new int[5 * 8 * 4];
-        for (int i = 0; i < weights.Length; i++) weights[i] = (int)Word(table + (uint)i * 4);
+        for (int i = 0; i < weights.Length; i++) weights[i] = (int)PointerWord(table + (uint)i * 4);
         return weights;
     }
 
@@ -82,7 +98,7 @@ public sealed class BattleOverlayTables
     public int[] Mapping(int loadout, int character)
     {
         if ((uint)loadout >= 16) throw new ArgumentOutOfRangeException(nameof(loadout), $"Command loadout {loadout} has no template (800c20f0 holds sixteen loadouts).");
-        byte[] Template(int index) => Bytes(Word(0x800c20f0 + (uint)index * 4), 8).ToArray();
+        byte[] Template(int index) => PointerBytes(Word(0x800c20f0 + (uint)index * 4), 8).ToArray();
         var row = new int[28]; Array.Fill(row, 255);
         var own = Template(loadout); var tail = Template(character == 7 ? 18 : 16); var last = Template(17);
         for (int entry = 0; entry < 8; entry++) row[entry] = own[entry];
@@ -105,19 +121,22 @@ public sealed class BattleOverlayTables
     /// </summary>
     public (int[][] Patterns, int[] Rows) DeathblowPatterns()
     {
-        foreach (var (table, ladder) in new[] { (0x80070280u, 0x80085f6cu), (0x800702b8u, 0x80086464u) })
+        (uint Table, uint Ladder)[] jumps = IsJapanese
+            ? [(0x80070280u, 0x80085284u), (0x800702b8u, 0x80085778u)]
+            : [(0x80070280u, 0x80085f6cu), (0x800702b8u, 0x80086464u)];
+        foreach (var (table, ladder) in jumps)
             for (uint index = 0; index < 13; index++) if (Word(table + 4 * index) != ladder + 4 * index) throw new InvalidDataException("Unverified deathblow pattern dispatch.");
         var patterns = new int[13][];
         for (uint index = 0; index < 13; index++)
         {
-            var pattern = Bytes(Word(0x800c3160 + 4 * index), 7); int length = pattern.IndexOf((byte)255); if (length < 0) length = 7;
+            var pattern = PointerBytes(Word(0x800c3160 + 4 * index), 7); int length = pattern.IndexOf((byte)255); if (length < 0) length = 7;
             if (length is < 1 or > 4) throw new InvalidDataException("Unverified deathblow input pattern.");
             for (int code = 0; code < 7; code++) if (code < length ? pattern[code] is not (0 or 2 or 3) : pattern[code] != 255) throw new InvalidDataException("Unverified deathblow input pattern.");
             patterns[index] = Array.ConvertAll(pattern.ToArray(), static value => (int)value);
         }
         uint rowsAddress = Word(0x800c31ac);
         for (uint loadout = 1; loadout < 12; loadout++) if (Word(0x800c31ac + 4 * loadout) != rowsAddress) throw new InvalidDataException("Command loadouts select different deathblow rows.");
-        var rows = Array.ConvertAll(Bytes(rowsAddress, 13).ToArray(), static value => (int)value);
+        var rows = Array.ConvertAll(PointerBytes(rowsAddress, 13).ToArray(), static value => (int)value);
         var sorted = (int[])rows.Clone(); Array.Sort(sorted); for (int index = 0; index < 13; index++) if (sorted[index] != index) throw new InvalidDataException("Unverified deathblow row table.");
         return (patterns, rows);
     }
