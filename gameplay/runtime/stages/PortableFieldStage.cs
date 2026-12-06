@@ -123,7 +123,7 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         _walkmesh = new FieldWalkmesh(_archive.Walkmesh);
         base.Walkmesh = _walkmesh;
         _overlay = XenoDisc.Unpack(disc.DirectoryFile(FieldVram.OverlayDirectory, FieldVram.OverlayFile));
-        _invertRunButton = _overlay.Length >= 0x013138 && BinaryPrimitives.ReadUInt32LittleEndian(_overlay.AsSpan(0x013134)) == 0x14400007u;
+        _invertRunButton = !disc.IsJapanese && _overlay.Length >= 0x013138 && BinaryPrimitives.ReadUInt32LittleEndian(_overlay.AsSpan(0x013134)) == 0x14400007u;
         _windowPackets = new FieldWindowPackets(_overlay);
         _entrances = FieldSceneSource.Entrances(_archive.Script);
         _kernelNames = XenoNames.Load(disc);
@@ -148,10 +148,13 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
                 (int)Math.Round(obj.Position[2] * 64.0 * 65536.0));
         }
 
+        var font = XenoFont.Load(disc);
+        var systemText = XenoDisc.Unpack(disc.DirectoryFile(1, 5));
+        var nameCodes = new XenoNameCodes(ResourceContainer.Split(systemText)[27], font.Lead);
         _textSource = new FieldTextSource(
-            XenoFont.Load(disc),
-            XenoDisc.Unpack(disc.DirectoryFile(1, 5)),
-            slot => XenoText.Encode(ResolveCharacterName(slot)),
+            font,
+            systemText,
+            slot => nameCodes.EncodeDialogueName(ResolveCharacterName(slot)),
             world.PartyIdentity,
             FieldTextSource.ButtonMap(disc.Executable()),
             LabelRaster.Fallback(disc));

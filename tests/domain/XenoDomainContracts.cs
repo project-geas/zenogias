@@ -13,6 +13,7 @@ internal static class XenoDomainContracts
     public static void Main(string[] args)
     {
         if(args.FirstOrDefault(a=>a.StartsWith("--pw-check=",StringComparison.Ordinal)) is {} pwSpec) { PerfectWorksContracts.RunDiscCheck(pwSpec[11..]); return; }
+        if(args.FirstOrDefault(a=>a.StartsWith("--jp-check=",StringComparison.Ordinal)) is {} jpSpec) { JapaneseDiscContracts.RunDiscCheck(jpSpec[11..]); return; }
         if(args.FirstOrDefault(a=>a.StartsWith("--battle-driver-lifecycle=",StringComparison.Ordinal)) is {} driverImage) { KernelTaskCountContracts.RunDriver(driverImage[26..]); return; }
         if(args.FirstOrDefault(a=>a.StartsWith("--gear-tactics-policy=")) is {} tacticsImage) { GearPlayerPolicyContracts.RunTactics(tacticsImage[22..]); return; }
         if(args.FirstOrDefault(a=>a.StartsWith("--gear-charge-policy=")) is {} chargeImage) { GearPlayerPolicyContracts.RunCharge(chargeImage[21..],args.Contains("--expect-charge-cycle")); return; }
@@ -66,6 +67,7 @@ internal static class XenoDomainContracts
         FieldCallStackContracts.Run();
         FieldSpriteHoldContracts.Run();
         PerfectWorksContracts.Run();
+        JapaneseDiscContracts.Run();
         const string gearMetadata = "--gear-result-metadata=";
         foreach (var argument in args.Where(static value => value.StartsWith(gearMetadata, StringComparison.Ordinal))) GearActionResultContracts.NativeMetadata(argument[gearMetadata.Length..]);
         const string gearActionResult = "--gear-action-result=";

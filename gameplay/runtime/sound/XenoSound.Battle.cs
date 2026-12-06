@@ -30,8 +30,8 @@ public sealed partial class XenoSound
         {
             if (_entryTable == null)
             {
-                byte[] exe = _disc.Executable(); uint load = BinaryPrimitives.ReadUInt32LittleEndian(exe.AsSpan(0x18));
-                _entryTable = exe.AsSpan((int)(0x8004f388 - load + 0x800), 3 * 6).ToArray();
+                byte[] exe = _disc.Executable();
+                _entryTable = exe.AsSpan(Xeno.Disc.XenoExecutable.FileOffset(exe, 0x8004f388u), 3 * 6).ToArray();
             }
             return _entryTable;
         }
@@ -193,9 +193,9 @@ public sealed partial class XenoSound
         get
         {
             if (_voiceTable != null) return _voiceTable;
-            var overlay = Xeno.Disc.XenoDisc.Unpack(_disc.DirectoryFile(Xeno.Disc.GearRigSource.BattleOverlayDirectory, Xeno.Disc.GearRigSource.BattleOverlayFile));
+            var overlay = new Xeno.Disc.BattleOverlayTables(_disc);
             var table = new ushort[22];
-            for (int i = 0; i < table.Length; i++) table[i] = BinaryPrimitives.ReadUInt16LittleEndian(overlay.AsSpan((int)(VoiceTableAddress - BattleOverlayBase) + i * 2));
+            for (int i = 0; i < table.Length; i++) table[i] = (ushort)overlay.Half(VoiceTableAddress + (uint)i * 2);
             return _voiceTable = table;
         }
     }

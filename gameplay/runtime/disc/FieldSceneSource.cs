@@ -83,7 +83,7 @@ public sealed class FieldSharedResources
     {
         FieldCompassPage Page(int row, int index)
         {
-            int at = checked((int)(CompassPages - FieldVram.OverlayBase)) + row * 12;
+            int at = FieldVram.OverlayOffset(overlay, CompassPages) + row * 12;
             if (at + 12 > overlay.Length) throw new InvalidDataException("Field overlay too short for the compass pages at 800ade00.");
             short S(int offset) => BinaryPrimitives.ReadInt16LittleEndian(overlay.AsSpan(at + offset));
             int depth = S(0), x = S(4), y = S(6), clutX = S(8), clutY = S(10);

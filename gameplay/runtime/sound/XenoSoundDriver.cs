@@ -21,9 +21,11 @@ public sealed class XenoSoundDriverException(string message) : Exception(message
 public sealed class XenoSoundDriver : IDisposable
 {
     public const int SampleRate = 44100, TickRate = 240;
-    /// <summary>SHA-256 of executable bytes 0x80037b88..0x8004e000 (the driver and the library routines it calls).</summary>
+    /// <summary>SHA-256 of executable bytes 0x80037b88..0x8004e000 (US) or 0x80037a30..0x8004dea8 (Japan).</summary>
     public const string DriverSha256 = "28666b68e17afc6f55d61dc6278429d716e3574a51b1341670bd2533fd650097";
-    private const uint DriverStart = 0x80037b88, DriverEnd = 0x8004e000;
+    public const string JapanDriverSha256 = "e9b42f2831d5526ee94204a5881e9fa3cb0cfe26eb7759602f00571633e8b2ad";
+    private const uint DriverStart = 0x80037b88, DriverEnd = 0x8004e000, JapanDriverDelta = 0x158;
+    private const uint JapanCdVolumeLeft = 0x80059a6c;
     private const long Budget = 2_000_000;
 
     // Driver entry points (US executable).
@@ -69,9 +71,11 @@ public sealed class XenoSoundDriver : IDisposable
 
     // Sandbox memory for data the driver keeps referencing (sequences, sets, music); banks are staged and copied.
     private const uint HeapStart = 0x80100000, HeapEnd = 0x80180000, Staging = 0x80180000, StagingEnd = 0x801f0000;
-    private static bool VerifyDriverRegion(ReadOnlySpan<byte> region)
+    private static bool VerifyDriverRegion(ReadOnlySpan<byte> region, bool japanese)
     {
-        if (Convert.ToHexStringLower(SHA256.HashData(region)) == DriverSha256) return true;
+        string expected = japanese ? JapanDriverSha256 : DriverSha256;
+        if (Convert.ToHexStringLower(SHA256.HashData(region)) == expected) return true;
+        if (japanese) return false;
         // 0x80046208 is in the MDEC/GPU movie routine (outside the sound driver); softsub executables patch it to j 0x8001085c.
         const int softsubHookOffset = (int)(0x80046208u - DriverStart);
         if (BinaryPrimitives.ReadUInt32LittleEndian(region.Slice(softsubHookOffset, 4)) != 0x08004217u) return false;
@@ -83,23 +87,29 @@ public sealed class XenoSoundDriver : IDisposable
     public static Func<IPs1AudioSandbox>? DefaultSandboxFactory { get; set; }
     private readonly IPs1AudioSandbox _sandbox;
     private readonly SortedDictionary<uint, uint> _used = new();
+    private readonly uint _delta, _cdVolumeLeft;
     private long _tick;
 
     public XenoSoundDriver(byte[] executable, IPs1AudioSandbox? sandbox = null)
     {
         if (executable.Length < 2048 || BinaryPrimitives.ReadUInt32LittleEndian(executable.AsSpan(24)) != 0x80010000) throw new XenoSoundDriverException("The boot executable is not the Xenogears executable.");
-        int from = (int)(DriverStart - 0x80010000 + 2048), to = (int)(DriverEnd - 0x80010000 + 2048);
-        if (executable.Length < to || !VerifyDriverRegion(executable.AsSpan(from, to - from)))
+        bool japanese = Xeno.Disc.XenoExecutable.IsJapanese(executable);
+        _delta = japanese ? JapanDriverDelta : 0u;
+        _cdVolumeLeft = japanese ? JapanCdVolumeLeft : CdVolumeLeft;
+        int from = (int)(DriverStart - _delta - 0x80010000 + 2048), to = (int)(DriverEnd - _delta - 0x80010000 + 2048);
+        if (executable.Length < to || !VerifyDriverRegion(executable.AsSpan(from, to - from), japanese))
             throw new XenoSoundDriverException("The boot executable does not contain the verified Xenogears sound driver.");
         _sandbox = sandbox ?? DefaultSandboxFactory?.Invoke() ?? throw new XenoSoundDriverException("WoL Engine's PlayStation audio sandbox is not configured.");
         if (!_sandbox.LoadExecutable(executable)) throw new XenoSoundDriverException("The sound-driver executable could not be loaded.");
         // Library routines outside the driver (timers, events, critical sections) have no effect in the sandbox.
-        foreach (long address in new long[] { 0x800404d4, 0x800404e4, 0x800404f4, 0x80040514, 0x80040474, 0x800405f4, 0x800406c8, 0x8004d600 })
-            _sandbox.AddReturn(address, 1);
-        // 8003f6b0 is the driver's fatal error (it disables the driver and plays its error tone): report it instead.
-        _sandbox.AddFailure(0x8003f6b0L);
+        long[] stubs = japanese
+            ? [0x8004034c, 0x8004035c, 0x8004036c, 0x8004038c, 0x800402ec, 0x8004046c, 0x80040540, 0x8004d4a8]
+            : [0x800404d4, 0x800404e4, 0x800404f4, 0x80040514, 0x80040474, 0x800405f4, 0x800406c8, 0x8004d600];
+        foreach (long address in stubs) _sandbox.AddReturn(address, 1);
+        // 8003f6b0 (US) / 8003f558 (JP) is the driver's fatal error: report it instead.
+        _sandbox.AddFailure(0x8003f6b0L - _delta);
         // SpuSetTransferStartAddr / SpuWrite pair, resuming after the transfer wait.
-        _sandbox.AddSpuTransfer(0x8004d8d8L, 0x8004d878L, unchecked((int)0x8003bb64u));
+        _sandbox.AddSpuTransfer(0x8004d8d8L - _delta, 0x8004d878L - _delta, unchecked((int)(0x8003bb64u - _delta)));
         Call(Initialize, 0);
         _sandbox.SpuWrite(0x1aa / 2, 0xc000); // SPU control: enabled, unmuted (SpuInit)
     }
@@ -108,9 +118,10 @@ public sealed class XenoSoundDriver : IDisposable
 
     private int Call(uint address, params int[] arguments)
     {
-        int result = _sandbox.Call(address, arguments, Budget);
+        uint target = address - _delta;
+        int result = _sandbox.Call(target, arguments, Budget);
         string error = _sandbox.GetLastError();
-        if (error.Length != 0) throw new XenoSoundDriverException($"Sound driver {address:x8}({string.Join(", ", Array.ConvertAll(arguments, a => a.ToString("x")))}): {error}");
+        if (error.Length != 0) throw new XenoSoundDriverException($"Sound driver {target:x8}({string.Join(", ", Array.ConvertAll(arguments, a => a.ToString("x")))}): {error}");
         return result;
     }
 
@@ -217,7 +228,7 @@ public sealed class XenoSoundDriver : IDisposable
     /// (0..0x7fff), at once when <paramref name="ticks"/> is 0, else ramped over that many driver ticks.</summary>
     public void SetCdVolume(int volume, int ticks) => Call(CdVolumeRamp, volume, ticks);
     /// <summary>The CD-input volume the driver last handed to the SPU (left; 0..0x7fff).</summary>
-    public int CdVolume => (short)(ReadWord(CdVolumeLeft) & 0xffff);
+    public int CdVolume => (short)(ReadWord(_cdVolumeLeft) & 0xffff);
 
     /// <summary>Raw driver memory (for state checks).</summary>
     public byte[] ReadMemory(uint address, int length) => _sandbox.ReadMemory(address, length);

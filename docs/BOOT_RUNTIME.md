@@ -191,6 +191,23 @@ sites rather than hardcoding retail-only values:
 | No battle flashes | `0038` `0x800c13c0` (offset `0x518d0`) | `BattleOverlayTables.BattleFlashesDisabled` skips additive screen flashes (`mode` 1 and 3) in `PortableBattleStage.OnBattleFade`. |
 | FMV softsubs | `SLUS` `0x800289dc`, `0x80046208`, `0x80010a74`, `0x80017208` | `XenoMovieSubtitles` loads the 4bpp MDEC-strip subtitle file from the disc and alpha-blends active cues onto RGB24 frames in `PortableMoviePlayer`. `XenoSoundDriver` accepts the 4-byte hook at `0x80046208` while still verifying the sound driver hash. |
 
+## Japanese discs
+
+Original Japanese PlayStation disc images (`SLPS-01160` Disc 1 and `SLPS-01161` Disc 2) are supported alongside US
+discs through the same installer and C# runtime (`XenoDiscRegion.Japan`, detected from the PS-X EXE header at offset
+`0x4c`):
+
+- **Install & saves:** `XenoDiscImage.Executable` accepts `BOOT = cdrom:SLPS_011.60;1` (without a leading backslash),
+  `XenoDiscSet.Install` rejects mixed-region disc pairs, and `XenoMemoryCard.FileName` supports `BISLPS-01160`.
+- **Fonts, kanji & names:** `XenoFont` / `XenoText` / `FieldTextWindow` / `BattleInterfaceSource` use the disc font's
+  `Lead` (`248`, `0xf8..0xfe` wide kanji pages, 1,785 glyphs), preserve `0x00` second bytes in two-byte kanji strings,
+  and translate kernel name slots through `system[27]` (`XenoNameCodes.EncodeDialogueName`).
+- **Executable & overlays:** `XenoExecutable` maps `SLPS_011.60` / `SLPS_011.61` addresses (`-0x158` sound driver &
+  module table, `-0x95c`/`-0x960` static data, `-0x174` target marker); `XenoSoundDriver` verifies the Japanese driver
+  hash and calls the `-0x158` entry points (`CdVolumeLeft = 0x80059a6c`); overlays map their JP data tables (`0036`
+  `-0x1b8`, `0037` `-0x2a8`, `0038` `+0xf0`/`+0xa8` with `JapanBase = 0x8006f180`, menu `2597`/`2599` `-0x1b8`, `2598`
+  `-0x14`, `2601` `+0xb4`, `2602` `+0x3c`, Battling `-0x54`). Japanese discs natively use metric weights.
+
 ## Verification
 
 Logic checks run headlessly; rendered checks use an isolated virtual display, never the desktop. The disc checks take the
@@ -200,6 +217,7 @@ copy install with `--disc-root=PATH` (or `--discs=PATH` for the domain contracts
 dotnet build --no-restore
 dotnet build tests/domain/XenoDomainContracts.csproj && dotnet run --no-build --project tests/domain/XenoDomainContracts.csproj
 dotnet run --no-build --project tests/domain/XenoDomainContracts.csproj -- '--pw-check=disc1.bin|/path/to/Perfect_Works_Build'
+dotnet run --no-build --project tests/domain/XenoDomainContracts.csproj -- '--jp-check=disc1_jp.bin|disc2_jp.bin'
 dotnet run --no-build --project tests/domain/XenoDomainContracts.csproj -- --discs=INSTALL --disc-battle-drawn=15.0
 dotnet build tests/fieldvm/FieldVmTests.csproj && dotnet run --no-build --project tests/fieldvm/FieldVmTests.csproj -- unit
 godot-dotnet --path . res://tests/validate_disc_title.tscn -- --boot --disc-root=INSTALL --save-root=DIR

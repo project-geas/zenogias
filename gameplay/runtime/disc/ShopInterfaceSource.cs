@@ -77,7 +77,7 @@ public static class ShopInterfaceSource
         foreach (var (bank, table) in names)
         {
             int count = BattleInterfaceSource.Entries(table, 1024), limit = Math.Min(256, Math.Min(records[bank].Length / 16, count));
-            for (int item = 1; item < limit; item++) if (BattleInterfaceSource.Entry(table, item) is { } text) Group("names")[bank * 256 + item] = text;
+            for (int item = 1; item < limit; item++) if (BattleInterfaceSource.Entry(table, item, font.Lead) is { } text) Group("names")[bank * 256 + item] = text;
         }
         var stocked = new SortedSet<int>(prices.Keys);
         foreach (var (item, price) in prices) Group("prices")[item] = Number(price, 5);
@@ -90,11 +90,11 @@ public static class ShopInterfaceSource
         {
             var table = descriptions[item >> 8];
             if ((item & 255) >= BattleInterfaceSource.Entries(table, 1024)) throw new InvalidDataException($"Missing original shop description {item}.");
-            if (BattleInterfaceSource.Entry(table, item & 255) is { } text) Group("descriptions")[item] = text; else empty.Add(item);
+            if (BattleInterfaceSource.Entry(table, item & 255, font.Lead) is { } text) Group("descriptions")[item] = text; else empty.Add(item);
         }
         var menuText = XenoDisc.Unpack(bundle[3]);
         foreach (int id in new[] { 124 }.Concat(Enumerable.Range(140, 15)))
-            Group("text")[id] = BattleInterfaceSource.Entry(menuText, id) ?? throw new InvalidDataException($"Missing original shop text {id}.");
+            Group("text")[id] = BattleInterfaceSource.Entry(menuText, id, font.Lead) ?? throw new InvalidDataException($"Missing original shop text {id}.");
 
         var rasters = new Dictionary<string, Dictionary<int, RgbaImage>>(StringComparer.Ordinal);
         foreach (var (group, entries) in labels)

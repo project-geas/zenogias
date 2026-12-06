@@ -56,11 +56,12 @@ public sealed class DiscMenuCatalogs
         CharacterNames = names[..11];
         var menuText = tables.MenuText();
         InsertDisc = Enumerable.Range(0, XenoDiscSet.DiscCount).Select(index => string.Join("\n", menuText.Skip(0x83 + index * 3).Take(3).Select(line => line.Trim()).Where(line => line.Length != 0))).ToArray();
+        char[] answerSeparators = disc.IsJapanese ? [' ', XenoText.Character(0x4f)[0]] : [' '];
         SavePromptQuestion Question(int first)
         {
             if (first + 2 >= menuText.Length) throw new InvalidOperationException($"Save prompt text {first:x} lies outside the menu text.");
             var lines = new[] { menuText[first].Trim(), menuText[first + 1].Trim() }.Where(line => line.Length > 0).ToArray();
-            var answers = menuText[first + 2].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var answers = menuText[first + 2].Split(answerSeparators, StringSplitOptions.RemoveEmptyEntries);
             if (lines.Length == 0 || answers.Length != 2) throw new InvalidOperationException($"Save prompt text {first:x} is not two rows and two answers.");
             return new(lines, answers[0], answers[1]);
         }

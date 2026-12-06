@@ -92,7 +92,7 @@ public sealed partial class BattleHudLists
         }
     }
 
-    private byte[]? System(int bank, int entry) => BattleInterfaceSource.Entry(_source.System[bank], entry);
+    private byte[]? System(int bank, int entry) => BattleInterfaceSource.Entry(_source.System[bank], entry, _source.Font.Lead);
 
     /// <summary>80034eac(text, buffer, n, plane): rows of (n | 1) + 3 words, characters up to (n | 1) * 4 pixels; the width
     /// as the callers keep it (a byte).</summary>
@@ -278,7 +278,7 @@ public sealed partial class BattleHudLists
     private void Description(int item)
     {
         var strip = new ushort[0x3c * Rows];
-        int width = Render(BattleInterfaceSource.Entry(_descriptions, item), strip, 0x39, 0);
+        int width = Render(BattleInterfaceSource.Entry(_descriptions, item, _source.Font.Lead), strip, 0x39, 0);
         _source.Vram.Write(DigitStripX, 0, 0x3c, Rows, strip);
         Line(Slot(0x280, _buffer()), 0x30, 0x42, 0, 0, width);
     }
@@ -441,8 +441,8 @@ public sealed partial class BattleHudLists
         // 80091b38: lines (character, or mounted the Gear) * 32 + 2 * index and + 1 of [800d367c], planes 0 and 1.
         int text = ((_techniques.Mounted ? _techniques.Gear : _techniques.Character) * 32 + 2 * index) & 0xffff;
         var strip = new ushort[0x3c * Rows];
-        int first = Render(BattleInterfaceSource.Entry(_techniques.Lines, text), strip, 0x39, 0);
-        int second = Render(BattleInterfaceSource.Entry(_techniques.Lines, text | 1), strip, 0x39, 1);
+        int first = Render(BattleInterfaceSource.Entry(_techniques.Lines, text, _source.Font.Lead), strip, 0x39, 0);
+        int second = Render(BattleInterfaceSource.Entry(_techniques.Lines, text | 1, _source.Font.Lead), strip, 0x39, 1);
         _source.Vram.Write(DigitStripX, 0, 0x3c, Rows, strip);
         Line(Slot(0x280, b), 0x30, 0xb6, 0, 0, first);
         Line(Slot(0x2d0, b), 0x30, 0xc6, 0, 0, second);
@@ -541,8 +541,8 @@ public sealed partial class BattleHudLists
         }
         int text = (_options.Gear * 4 + cursor) * 2 & 0xffff;
         var strip = new ushort[0x3c * Rows];
-        int first = Render(BattleInterfaceSource.Entry(_options.Lines, text), strip, 0x39, 0);
-        int second = Render(BattleInterfaceSource.Entry(_options.Lines, text | 1), strip, 0x39, 1);
+        int first = Render(BattleInterfaceSource.Entry(_options.Lines, text, _source.Font.Lead), strip, 0x39, 0);
+        int second = Render(BattleInterfaceSource.Entry(_options.Lines, text | 1, _source.Font.Lead), strip, 0x39, 1);
         _source.Vram.Write(DigitStripX, 0, 0x3c, Rows, strip);
         Line(Slot(0x280, b), 0x88, 0xb6, 0, 0, first);
         Line(Slot(0x2d0, b), 0x88, 0xc6, 0, 0, second);

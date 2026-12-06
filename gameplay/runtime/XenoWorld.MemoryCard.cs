@@ -29,11 +29,15 @@ public static partial class XenoMemoryCard
     public const int NamesAndCharacters = 0x978, GearRecords = 0x978, GearRecordSize = 0xa4, Gears = 20, GearCardSize = 0x3c, Verbatim = 0x1648;
     public const int EnemyWords = 0x2324, EnemyWordCount = 16, DiscWord = 0x19d4;
     private const int CardRecord = 0x24, CardGears = 0x99c, CardVerbatim = 0xe4c, Sum = 0x1eff;
-    public const string FilePrefix = "BASLUS-00664";
+    public const string FilePrefix = "BASLUS-00664", JapanFilePrefix = "BISLPS-01160";
     private static readonly byte[] Title = [0x82, 0x77, 0x82, 0x64, 0x82, 0x6d, 0x82, 0x6e, 0x82, 0x66, 0x82, 0x64, 0x82, 0x60, 0x82, 0x71, 0x82, 0x72, 0x81, 0x5e, 0x82, 0x6d, 0x82, 0x8f, 0x81, 0x44];
 
     /// <summary>The card file name of <paramref name="slot"/> (port 1).</summary>
-    public static string FileName(int slot) => "bu00:" + FilePrefix + (char)('0' + slot);
+    public static string FileName(int slot) => FileName(slot, Disc.XenoDiscRegion.NorthAmerica);
+
+    /// <summary>The card file name of <paramref name="slot"/> for <paramref name="region"/> (port 1).</summary>
+    public static string FileName(int slot, Disc.XenoDiscRegion region) =>
+        "bu00:" + (region == Disc.XenoDiscRegion.Japan ? JapanFilePrefix : FilePrefix) + (char)('0' + slot);
 
     /// <summary>One Gear record's card bytes from the record (801e4a28).</summary>
     private static void PackGear(ReadOnlySpan<byte> gear, Span<byte> card)
@@ -161,5 +165,15 @@ public sealed class XenoNameCodes(byte[] table, int lead)
             if (l != 0 && at < SlotBytes) bytes[at++] = l;
             if (at < SlotBytes) bytes[at++] = t;
         }
+    }
+
+    /// <summary>Encodes a decoded kernel/entered name string into NUL-terminated dialogue font bytes via system[27].</summary>
+    public byte[] EncodeDialogueName(string name)
+    {
+        Span<byte> codes = stackalloc byte[SlotBytes];
+        XenoSaveRecord.EncodeName(name, codes);
+        var bytes = new byte[SlotBytes + 1];
+        ToBytes(codes, bytes);
+        return bytes;
     }
 }

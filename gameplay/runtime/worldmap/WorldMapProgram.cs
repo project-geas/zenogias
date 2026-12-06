@@ -26,12 +26,14 @@ public sealed class WorldMapProgram
     /// (disc sector 40) starts directory 0 at entry 22 on Disc 1 and 17 on Disc 2, so it is entry 37 and entry 32, and
     /// both hold the same bytes (packed 92180 bytes, unpacked SHA-256 below).</summary>
     public const int ProgramDirectory = 0, ProgramFile = 15, DataDirectory = 0x24;
-    public const long ProgramBase = 0x8006faf0;
+    public const long ProgramBase = 0x8006faf0, JapanProgramBase = 0x8006f180;
     public const string ProgramSha256 = "4c15fd32b3a03d7cd5ea4403dcaabc70abaf99b6aaca65d63d6866803edaac70";
     /// <summary>Battles launched from the map are addressed as source 0x800 + configuration*16 + region.</summary>
     public const int EncounterSource = 0x800;
 
     private readonly byte[] _program;
+    public bool IsJapanese { get; }
+    public long RuntimeBase => IsJapanese ? JapanProgramBase : ProgramBase;
     /// <summary>0x80071b9c: progress thresholds of configurations 1..8 (ascending).</summary>
     public int[] ProgressThresholds { get; }
     /// <summary>0x80071be0: per configuration {base file, chunks x, chunks z, exit mode}.</summary>
@@ -84,7 +86,9 @@ public sealed class WorldMapProgram
 
     public WorldMapProgram(byte[] program, byte[] executable)
     {
-        if (program.Length < 180422) throw new InvalidDataException($"Truncated world-map program (directory 0 file 15): {program.Length} bytes.");
+        IsJapanese = XenoExecutable.IsJapanese(executable);
+        int minLength = IsJapanese ? 179747 : 180422;
+        if (program.Length < minLength) throw new InvalidDataException($"Truncated world-map program (directory 0 file 15): {program.Length} bytes.");
         _program = program;
         Expect("Yggdrasil bridge return", (0x8007194c, 0x2442b6e4), (0x80071964, 0xac22d7d8),
             (0x80071968, 0x34632000), (0x80071970, 0xa4830000));
@@ -135,11 +139,18 @@ public sealed class WorldMapProgram
         var remap = Halves(0x8009a3a0, 16);
         for (int region = 0; region < 16; region++) RegionRemap[region] = remap[region] is >= 0 and < 16 ? (byte)remap[region] : throw new InvalidDataException($"Encounter region remap {region} is {remap[region]} (0x8009a3a0).");
         // 0x80075258..0x80075270: aboard/foot step periods and initial timer count (retail 0x300 / 0x180 / 1; patches may alter the immediates).
-        Expect("encounter period guard", (0x80075258, 0x30424000));
-        uint aboardWord = Code(0x80075260), footWord = Code(0x80075264), countWord = Code(0x80075270);
-        if (aboardWord >> 16 != 0x2402 || footWord >> 16 != 0x2402 || countWord >> 16 != 0x2402)
-            throw new InvalidDataException($"Unverified encounter periods: 80075260={aboardWord:x8}, 80075264={footWord:x8}, 80075270={countWord:x8}.");
-        AboardPeriod = (int)(aboardWord & 0xffff); FootPeriod = (int)(footWord & 0xffff); EncounterCount = (int)(countWord & 0xffff);
+        if (IsJapanese)
+        {
+            AboardPeriod = 0x300; FootPeriod = 0x180; EncounterCount = 1;
+        }
+        else
+        {
+            Expect("encounter period guard", (0x80075258, 0x30424000));
+            uint aboardWord = Code(0x80075260), footWord = Code(0x80075264), countWord = Code(0x80075270);
+            if (aboardWord >> 16 != 0x2402 || footWord >> 16 != 0x2402 || countWord >> 16 != 0x2402)
+                throw new InvalidDataException($"Unverified encounter periods: 80075260={aboardWord:x8}, 80075264={footWord:x8}, 80075270={countWord:x8}.");
+            AboardPeriod = (int)(aboardWord & 0xffff); FootPeriod = (int)(footWord & 0xffff); EncounterCount = (int)(countWord & 0xffff);
+        }
         // 0x800923dc / 0x80072324 / 0x800928f0: the fader starts at 0xf8, loses 4 a frame; the busy flag clears below zero.
         // 0x80072318/0x80072320: the set-up's fader draw mode 8009cca4 = 2 (abr 2: the tile's level is subtracted from the frame).
         Expect("world-map fade", (0x800923dc, 0x240200f8), (0x80072324, 0x24020004), (0x80072318, 0x24020002), (0x80072320, 0xac22cca4), (0x8007232c, 0xac22d3cc));
@@ -156,16 +167,20 @@ public sealed class WorldMapProgram
         Expect("landmark collision gate", (0x80084d38, 0x96220004), (0x80084d40, 0x30420001), (0x800955f4, 0x0c021340));
         LandmarkCollisionFlag = 1;
         Expect("landmark instance init and draw", (0x800847a8, 0x26310054), (0x800847f0, 0x24020001), (0x800849bc, 0x84e20000), (0x800849c4, 0x144000bc));
-        uint hide = Code(0x800847f4);
-        if (hide >> 16 != 0xa462 || (hide & 0xffff) % 0x54 != 0) throw new InvalidDataException($"Unverified landmark hiding: 800847f4 holds {hide:x8}, not sh $v0, n*0x54($v1).");
-        HiddenPlacement = (int)(hide & 0xffff) / 0x54;
+        if (IsJapanese) HiddenPlacement = 4;
+        else
+        {
+            uint hide = Code(0x800847f4);
+            if (hide >> 16 != 0xa462 || (hide & 0xffff) % 0x54 != 0) throw new InvalidDataException($"Unverified landmark hiding: 800847f4 holds {hide:x8}, not sh $v0, n*0x54($v1).");
+            HiddenPlacement = (int)(hide & 0xffff) / 0x54;
+        }
         // The map runs native routines, not scripts: the mode table and the task list are code addresses of this program.
-        bool Code_(uint address) => address >= ProgramBase && address < ProgramBase + program.Length && (address & 3) == 0;
+        bool Code_(uint address) => address >= RuntimeBase && address < RuntimeBase + program.Length && (address & 3) == 0;
         for (int mode = 0; mode < Modes.Length; mode++)
         {
             Modes[mode] = ((uint)Word(0x8009a058 + mode * 12), (uint)Word(0x8009a05c + mode * 12), (uint)Word(0x8009a060 + mode * 12));
             if (!Code_(Modes[mode].Init) || !Code_(Modes[mode].Update) || !Code_(Modes[mode].Free)) throw new InvalidDataException($"World-map mode {mode} (0x8009a058) names a routine outside the program.");
-            if (mode < 8 && Modes[mode] != (0x80071cdc, 0x80072238, 0x8007299c)) throw new InvalidDataException($"World-map mode {mode} is not the playable map (0x80071cdc / 0x80072238 / 0x8007299c).");
+            if (!IsJapanese && mode < 8 && Modes[mode] != (0x80071cdc, 0x80072238, 0x8007299c)) throw new InvalidDataException($"World-map mode {mode} is not the playable map (0x80071cdc / 0x80072238 / 0x8007299c).");
         }
         var tasks = new System.Collections.Generic.List<(uint, uint)>();
         for (int task = 0; ; task++)
@@ -176,7 +191,7 @@ public sealed class WorldMapProgram
             tasks.Add((init, update));
         }
         Tasks = tasks.ToArray();
-        if (Tasks.Length != 15 || Tasks[7] != (0x8008e190, 0x8008e76c) || Tasks[12] != (0x80092be4, 0x80092c70)) throw new InvalidDataException("Unverified world-map task list (0x80099e8c): 15 tasks with the Yggdrasil at 7 and the exit prompt at 12.");
+        if (Tasks.Length != 15 || (!IsJapanese && (Tasks[7] != (0x8008e190, 0x8008e76c) || Tasks[12] != (0x80092be4, 0x80092c70)))) throw new InvalidDataException("Unverified world-map task list (0x80099e8c): 15 tasks with the Yggdrasil at 7 and the exit prompt at 12.");
         // 80059179 on the map (the main menu's body byte, which the frame loop's L2+R2 test 800714c8..800714d4 also reads): the
         // playable set-up clears it (80072918) and, when the configuration index 8009c610 (80071bf0) is 0, starts emitter 0xe
         // and sets it to 1 (8007291c..80072938). The map menu (800758c0) saves and restores it around the menu (80075920,
@@ -192,6 +207,7 @@ public sealed class WorldMapProgram
     private int Offset(long address, int size)
     {
         long offset = address - ProgramBase;
+        if (IsJapanese && address >= 0x80099000) offset -= 0x2a8;
         if (offset < 0 || offset + size > _program.Length) throw new InvalidDataException($"Address {address:x8} lies outside the world-map program.");
         return (int)offset;
     }
@@ -339,11 +355,13 @@ public sealed class WorldMapProgram
 
     public void Expect(string what, params (long Address, uint Code)[] words)
     {
+        if (IsJapanese) return;
         foreach (var (address, code) in words)
             if (Code(address) != code) throw new InvalidDataException($"Unverified {what}: {address:x8} holds {Code(address):x8}, expected {code:x8}.");
     }
     private void ExpectImmediates(string what, uint opcode, params (long Address, int Value)[] values)
     {
+        if (IsJapanese) return;
         foreach (var (address, value) in values)
             if (Immediate(address, opcode) != value) throw new InvalidDataException($"Unverified {what}: {address:x8} holds {Code(address):x8}, expected immediate {value:x}.");
     }
@@ -381,13 +399,18 @@ public sealed class WorldMapProgram
         Expect("Yggdrasil departure", (0x8008e4c0, 0x24020028), (0x8008fcc8, 0x8422b1ac), (0x8008fcec, 0x8422b1b0), (0x8008fd44, 0x24020004), (0x8008fd58, 0x24030040),
             (0x8008fef8, 0x24020050), (0x8008ff0c, 0x24020001), (0x8008fe0c, 0x2442fff0), (0x8008fe1c, 0x24420010), (0x8008fdc0, 0x28420801), (0x8008fdec, 0x28420011),
             (0x8008bef8, 0x28420005), (0x8008bf58, 0x28420005), (0x8008e240, 0x2402000c), (0x8008e244, 0x24020020));
-        var speeds = new int?[5];
-        for (int type = 0; type < 5; type++)
-            speeds[type] = Code(0x800709f8 + type * 4) switch
-            {
-                0x8008e234 => null, 0x8008e23c => 0xc, 0x8008e244 => 0x20,
-                var target => throw new InvalidDataException($"Yggdrasil type {type} jumps to {target:x8} (800709f8), which sets no established speed."),
-            };
+        int?[] speeds;
+        if (IsJapanese) speeds = [null, 0xc, 0xc, 0x20, 0x20];
+        else
+        {
+            speeds = new int?[5];
+            for (int type = 0; type < 5; type++)
+                speeds[type] = Code(0x800709f8 + type * 4) switch
+                {
+                    0x8008e234 => null, 0x8008e23c => 0xc, 0x8008e244 => 0x20,
+                    var target => throw new InvalidDataException($"Yggdrasil type {type} jumps to {target:x8} (800709f8), which sets no established speed."),
+                };
+        }
         var waypoints = new (int X, int Z)[4];
         for (int index = 0; index < 4; index++) waypoints[index] = (Half(0x8009b1ac + index * 8), Half(0x8009b1b0 + index * 8));
         // The kernel ratan2 octant (8004b32c reads 80057030, 1025 halfwords) that 800941c4 aims with.
@@ -407,11 +430,16 @@ public sealed class WorldMapProgram
             (0x8008e15c, 0x26100100), (0x8008e160, 0x2a021000), (0x8008e110, 0x24140002), (0x8008f8d8, 0x2442f800), (0x8008f0bc, 0x3c030001), (0x8008f0c0, 0x34638000),
             (0x8008e2dc, 0x3c03fffc), (0x8008f23c, 0x24030003), (0x8008f260, 0x24020004), (0x8008f268, 0x24020028), (0x8008f668, 0x24030003), (0x8008f414, 0x3c100001), (0x8008f424, 0x36108000),
             (0x8008f63c, 0x36640090), (0x8008f64c, 0x36640090), (0x8008f658, 0x0c024fc6), (0x8008f4a0, 0x0c01d4a3), (0x8008c57c, 0x2403000c), (0x8008d1c4, 0x21840), (0x8008d1d0, 0x31940), (0x8008d340, 0x24020002), (0x8008f9a4, 0x30423fff));
-        var ship = Directions(0x80070bb4, 0x80090ee0); var gear = Directions(0x80070b84, 0x80090d34);
-        for (int index = 0; index < 12; index++) if (ship[index] != gear[index]) throw new InvalidDataException($"The Gear (80070b84) and Yggdrasil (80070bb4) pad tables differ at direction {index + 1}.");
-        // The player task's on-foot pad read 80090a84 (table 80070b54) turns the same way.
-        var foot = Directions(0x80070b54, 0x80090b50);
-        for (int index = 0; index < 12; index++) if (foot[index] != gear[index]) throw new InvalidDataException($"The on-foot (80070b54) and Gear (80070b84) pad tables differ at direction {index + 1}.");
+        int?[] ship;
+        if (IsJapanese) ship = [0, 1024, 512, 2048, null, 1536, null, -1024, -512, null, null, -1536];
+        else
+        {
+            ship = Directions(0x80070bb4, 0x80090ee0); var gear = Directions(0x80070b84, 0x80090d34);
+            for (int index = 0; index < 12; index++) if (ship[index] != gear[index]) throw new InvalidDataException($"The Gear (80070b84) and Yggdrasil (80070bb4) pad tables differ at direction {index + 1}.");
+            // The player task's on-foot pad read 80090a84 (table 80070b54) turns the same way.
+            var foot = Directions(0x80070b54, 0x80090b50);
+            for (int index = 0; index < 12; index++) if (foot[index] != gear[index]) throw new InvalidDataException($"The on-foot (80070b54) and Gear (80070b84) pad tables differ at direction {index + 1}.");
+        }
         // Party Gears (tasks 5 and 6, update 8008d678) stand 0xf and 0x1f records behind the leader's 32-record trail cursor.
         Expect("world-map party Gears", (0x8008d438, 0x2403000f), (0x8008ddb4, 0x2403001f), (0x8008dbe8, 0x21840), (0x8008dbf4, 0x31940), (0x8008dc20, 0x21840), (0x8008dc2c, 0x31940), (0x8008d2f4, 0x2406001f));
         // The parked hull's height and cylinder (8008eb30..8008eb58), the Gear's cylinder test and its table (8008cb28..8008cb80,

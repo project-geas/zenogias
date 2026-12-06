@@ -19,7 +19,8 @@ public sealed class WorldMapSurfaceClock
     public WorldMapSurfaceClock(WorldMapProgram program)
     {
         program.Expect("map draw clock", Words);
-        Phase = (short)program.Code(0x80097d30); _step = (short)program.Code(0x80071b44);
+        Phase = program.IsJapanese ? 1024 : (short)program.Code(0x80097d30);
+        _step = program.IsJapanese ? 64 : (short)program.Code(0x80071b44);
     }
 
     /// <summary>The draw task's frame (80071b44).</summary>

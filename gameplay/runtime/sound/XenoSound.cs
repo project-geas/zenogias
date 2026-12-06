@@ -46,10 +46,11 @@ public sealed partial class XenoSound : Xeno.Field.IFieldSound, Xeno.Media.ICdVo
     {
         _disc = disc; Driver = driver;
         byte[] overlay = XenoDisc.Unpack(File(BootDirectory, 14));
-        if (overlay.Length < (int)(MovieCueTable - FieldOverlayBase) + 0x100)
+        int cueOffset = FieldVram.OverlayOffset(overlay, MovieCueTable);
+        if (overlay.Length < cueOffset + 0x100)
             throw new InvalidDataException("The field overlay is truncated; its music bank table cannot be read.");
         _overlay = overlay;
-        _musicBanks = overlay.AsSpan((int)(MusicBankTable - FieldOverlayBase), 0x100 * 2).ToArray();
+        _musicBanks = overlay.AsSpan(FieldVram.OverlayOffset(overlay, MusicBankTable), 0x100 * 2).ToArray();
     }
 
     /// <summary>The disc whose files the service reads (music, banks, sound sets). The driver and the field overlay's
@@ -61,7 +62,7 @@ public sealed partial class XenoSound : Xeno.Field.IFieldSound, Xeno.Media.ICdVo
         {
             if (value == _disc) return;
             byte[] other = XenoDisc.Unpack(value.File(value.Directories[BootDirectory] + 14 - 2));
-            if (other.Length < (int)(MovieCueTable - FieldOverlayBase) + 0x100)
+            if (other.Length < FieldVram.OverlayOffset(other, MovieCueTable) + 0x100)
                 throw new InvalidDataException("The other disc's field overlay is truncated.");
             _disc = value;
         }
@@ -402,7 +403,7 @@ public sealed partial class XenoSound : Xeno.Field.IFieldSound, Xeno.Media.ICdVo
 
     private (int Frame, int Sound) CueEntry(int index)
     {
-        int at = (int)(MovieCueTable - FieldOverlayBase) + index * 4;
+        int at = FieldVram.OverlayOffset(_overlay, MovieCueTable) + index * 4;
         if (index < 0 || at + 4 > _overlay.Length) throw new InvalidDataException($"Movie cue entry {index} lies beyond the field overlay.");
         return (BinaryPrimitives.ReadUInt16LittleEndian(_overlay.AsSpan(at)), BinaryPrimitives.ReadUInt16LittleEndian(_overlay.AsSpan(at + 2)));
     }

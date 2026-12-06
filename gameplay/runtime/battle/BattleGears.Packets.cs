@@ -127,8 +127,8 @@ public sealed partial class BattleGears
     /// <summary>The executable's screen bounds 800500f8 / 800500fc and ordering-table shift 80050100.</summary>
     private void ReadPacketBounds()
     {
-        var exe = _disc.Executable(); uint load = BinaryPrimitives.ReadUInt32LittleEndian(exe.AsSpan(0x18));
-        uint W(uint address) => BinaryPrimitives.ReadUInt32LittleEndian(exe.AsSpan(checked((int)(0x800 + address - load))));
+        var exe = _disc.Executable();
+        uint W(uint address) => BinaryPrimitives.ReadUInt32LittleEndian(exe.AsSpan(Xeno.Disc.XenoExecutable.FileOffset(exe, address)));
         PacketKernel.XBound = W(0x800500f8); PacketKernel.YBound = W(0x800500fc); PacketKernel.OrderShift = (int)W(0x80050100);
     }
 

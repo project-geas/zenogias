@@ -37,6 +37,7 @@ public sealed class XenoMovieSubtitles
     public static bool HasHook(byte[] executable)
     {
         if (executable.Length < 0x800) return false;
+        if (XenoExecutable.IsJapanese(executable)) return false;
         uint load = BinaryPrimitives.ReadUInt32LittleEndian(executable.AsSpan(0x18));
         return TryWord(executable, load, LoadHookAddress, out uint loadWord) && loadWord == LoadHookCode
             && TryWord(executable, load, DrawHookAddress, out uint drawWord) && drawWord == DrawHookCode;

@@ -433,10 +433,13 @@ public sealed partial class PortableBattleStage
                 if (raw is { Length: > 0 })
                 {
                     var decoded = new StringBuilder();
-                    foreach (byte b in raw)
+                    for (int pos = 0; pos < raw.Length; pos++)
                     {
+                        byte b = raw[pos];
                         if (b <= 3) break;
-                        if (b >= _hudSource.Font.Base && b <= _hudSource.Font.Highest)
+                        if (b >= _hudSource.Font.Lead && pos + 1 < raw.Length)
+                            decoded.Append(char.ConvertFromUtf32(XenoText.WidePlane + (b - _hudSource.Font.Lead) * 256 + raw[++pos]));
+                        else if (b >= _hudSource.Font.Base && b <= _hudSource.Font.Highest)
                             decoded.Append(XenoText.Character(b));
                     }
                     if (decoded.Length > 0) itemName = decoded.ToString().Trim();
@@ -461,7 +464,7 @@ public sealed partial class PortableBattleStage
         for (int i = 0; i < lineCount; i++)
         {
             Array.Clear(strip);
-            byte[] encoded = XenoText.Encode(lines[i]);
+            byte[] encoded = XenoText.Encode(lines[i], _hudSource.Font.Lead);
             int len = encoded.Length > 0 && encoded[^1] == 0 ? encoded.Length - 1 : encoded.Length;
             int width = LabelRaster.Render(_hudSource.Font, encoded.AsSpan(0, len), _disc, strip, words, 0, words * 4 - 8) & 0xff;
             int v = i * 16;

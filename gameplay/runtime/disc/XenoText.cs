@@ -49,11 +49,20 @@ public static class XenoText
 
     /// <summary>Text to font codes (the inverse of <see cref="Character"/>), 0-terminated: a name slot's text as the text
     /// renderer reads it (8006d634).</summary>
-    public static byte[] Encode(string text)
+    public static byte[] Encode(string text, int wideLead = WideLead)
     {
         var bytes = new List<byte>(text.Length + 1);
-        foreach (char c in text)
+        foreach (var rune in text.EnumerateRunes())
         {
+            int v = rune.Value;
+            if (v >= WidePlane)
+            {
+                int wide = v - WidePlane;
+                bytes.Add((byte)(wideLead + (wide >> 8)));
+                bytes.Add((byte)(wide & 0xff));
+                continue;
+            }
+            char c = (char)v;
             int code = c is >= '0' and <= '9' ? c - '0' + 22 : c is >= 'A' and <= 'Z' ? c - 'A' + 32 : c is >= 'a' and <= 'z' ? c - 'a' + 61 : c >= 0xe000 && c < 0xe100 ? c - 0xe000 : -1;
             if (code < 0) foreach (var (key, mark) in Punctuation) if (mark == c) code = key;
             if (code < 0) throw new InvalidDataException($"Character '{c}' has no font code.");
@@ -95,21 +104,21 @@ public static class XenoText
     /// <summary>Every message's plain text (names, prompts): glyphs and line breaks, a page break as a blank line; timing controls
     /// add nothing. Controls that print live campaign text (0f 04 item, 0f 05 name, 0f 09/0a/0c number) and bytes that are no
     /// glyph throw: their text comes from the campaign, not the block.</summary>
-    public static string[] PlainMessages(ReadOnlySpan<byte> block)
+    public static string[] PlainMessages(ReadOnlySpan<byte> block, int wideLead = WideLead)
     {
         var data = block.ToArray(); var texts = new string[Count(data)];
-        for (int index = 0; index < texts.Length; index++) texts[index] = Plain(data, index);
+        for (int index = 0; index < texts.Length; index++) texts[index] = Plain(data, index, wideLead);
         return texts;
     }
 
     /// <summary>Message <paramref name="index"/> (inside the table) as plain text; see <see cref="PlainMessages"/>.</summary>
-    public static string PlainMessage(ReadOnlySpan<byte> block, int index) => Plain(block.ToArray(), index);
+    public static string PlainMessage(ReadOnlySpan<byte> block, int index, int wideLead = WideLead) => Plain(block.ToArray(), index, wideLead);
 
-    private static string Plain(byte[] block, int index)
+    private static string Plain(byte[] block, int index, int wideLead = WideLead)
     {
         int count = Count(block);
         if ((uint)index >= (uint)count) throw new ArgumentOutOfRangeException(nameof(index), index, $"The block has {count} messages.");
-        var message = Decode(block, BinaryPrimitives.ReadUInt16LittleEndian(block.AsSpan(4 + index * 2)));
+        var message = Decode(block, BinaryPrimitives.ReadUInt16LittleEndian(block.AsSpan(4 + index * 2)), wideLead: wideLead);
         foreach (var token in message.Tokens)
         {
             if (token.Kind is TextTokenKind.ItemName or TextTokenKind.CharacterName or TextTokenKind.Number) throw new NotSupportedException($"Message {index} has a {token.Kind} control, which prints live campaign text.");
@@ -118,7 +127,7 @@ public static class XenoText
         return message.Text;
     }
 
-    public static List<TextMessage> Messages(byte[] block, Func<int, string?>? names = null)
+    public static List<TextMessage> Messages(byte[] block, Func<int, string?>? names = null, int wideLead = WideLead)
     {
         int count = Count(block); var result = new List<TextMessage>(count);
         int first = int.MaxValue;
@@ -127,7 +136,7 @@ public static class XenoText
         {
             int metadata = 4 + count * 2 + index * 2;
             bool sized = metadata + 2 <= first;
-            result.Add(Decode(block, BinaryPrimitives.ReadUInt16LittleEndian(block.AsSpan(4 + index * 2)), sized ? block[metadata] : null, sized ? block[metadata + 1] : null, names));
+            result.Add(Decode(block, BinaryPrimitives.ReadUInt16LittleEndian(block.AsSpan(4 + index * 2)), sized ? block[metadata] : null, sized ? block[metadata + 1] : null, names, wideLead));
         }
         return result;
     }
@@ -137,7 +146,7 @@ public static class XenoText
     /// read the size pair at block + 4 + count*2 + index*2; neither compares the index with the count, so an index past the
     /// table reads its offset from the size pairs or the text. Defined only while every byte read stays inside the block.
     /// </summary>
-    public static TextMessage Message(byte[] block, int index, Func<int, string?>? names = null)
+    public static TextMessage Message(byte[] block, int index, Func<int, string?>? names = null, int wideLead = WideLead)
     {
         if (IsEmptyBlock(block)) throw new InvalidDataException($"Message {index} reads an empty message block.");
         int count = Count(block);
@@ -145,18 +154,18 @@ public static class XenoText
         if (index < 0 || 4 + index * 2 + 2 > block.Length || metadata + 2 > block.Length) throw new InvalidDataException($"Message {index} reads its offset outside the message block.");
         int start = BinaryPrimitives.ReadUInt16LittleEndian(block.AsSpan(4 + index * 2));
         if (start >= block.Length || Array.IndexOf(block, (byte)0, start) < 0) throw new InvalidDataException($"Message {index} reads its text outside the message block.");
-        var message = Decode(block, start, block[metadata], block[metadata + 1], names);
+        var message = Decode(block, start, block[metadata], block[metadata + 1], names, wideLead);
         if (index >= count && message.Tokens is { } tokens && tokens is List<TextToken> list && list.Exists(token => token.Kind is TextTokenKind.Control or TextTokenKind.UnknownCharacter)) throw new InvalidDataException($"Message {index} reads bytes that are not message text.");
         return message;
     }
 
     /// <summary>Decodes text from <paramref name="cursor"/> to its 0. <paramref name="names"/> resolves 0f 05 name slots into the text
     /// (the slot's current name); without it the name is left to the token.</summary>
-    public static TextMessage Decode(byte[] block, int cursor, int? width = null, int? height = null, Func<int, string?>? names = null) => Decode(block, cursor, out _, width, height, names);
+    public static TextMessage Decode(byte[] block, int cursor, int? width = null, int? height = null, Func<int, string?>? names = null, int wideLead = WideLead) => Decode(block, cursor, out _, width, height, names, wideLead);
 
-    /// <summary>As <see cref="Decode(byte[], int, int?, int?, Func{int, string?}?)"/>; <paramref name="end"/> is the offset
+    /// <summary>As <see cref="Decode(byte[], int, int?, int?, Func{int, string?}?, int)"/>; <paramref name="end"/> is the offset
     /// after the message's 0 (the block's length when the text runs to the end without one).</summary>
-    public static TextMessage Decode(byte[] block, int cursor, out int end, int? width = null, int? height = null, Func<int, string?>? names = null)
+    public static TextMessage Decode(byte[] block, int cursor, out int end, int? width = null, int? height = null, Func<int, string?>? names = null, int wideLead = WideLead)
     {
         var text = new StringBuilder(); var tokens = new List<TextToken>(); int automatic = 0;
         byte Next() => cursor < block.Length ? block[cursor++] : throw new InvalidDataException($"Message text runs past its block at 0x{cursor:x}.");
@@ -199,12 +208,12 @@ public static class XenoText
                     break;
                 }
                 default:
-                    if (value >= 16 && value < WideLead) text.Append(Character(value));
-                    else if (value >= WideLead)
+                    if (value >= 16 && value < wideLead) text.Append(Character(value));
+                    else if (value >= wideLead)
                     {
                         // 80034ffc: a lead byte selects a 256-glyph page of the font's wide glyphs; the next byte is the glyph.
                         int second = Next();
-                        text.Append(char.ConvertFromUtf32(WidePlane + (value - WideLead) * 256 + second));
+                        text.Append(char.ConvertFromUtf32(WidePlane + (value - wideLead) * 256 + second));
                     }
                     else tokens.Add(new(TextTokenKind.UnknownCharacter, text.Length, Value: value));
                     break;
@@ -257,10 +266,10 @@ public static class XenoText
             int start = BinaryPrimitives.ReadUInt16LittleEndian(block.AsSpan(4 + index * 2));
             if (start >= block.Length) continue;
             TextMessage original; int end;
-            try { original = Decode(block, start, out end); }
+            try { original = Decode(block, start, out end, wideLead: font.Lead); }
             catch (InvalidDataException) { continue; }
             if (end > block.Length || block[end - 1] != 0 || replacements.For(index, block.AsSpan(start, end - start)) is not { } data) continue;
-            var replacement = Decode(data, 0, out int length);
+            var replacement = Decode(data, 0, out int length, wideLead: font.Lead);
             if (length != data.Length || data[^1] != 0) throw new InvalidDataException($"Replacement message {index} is not message text ending in 0.");
             foreach (var token in replacement.Tokens) if (token.Kind == TextTokenKind.UnknownCharacter && !original.Tokens.Any(known => known.Kind == TextTokenKind.UnknownCharacter && known.Value == token.Value)) throw new InvalidDataException($"Replacement message {index} has byte {token.Value}, which is no glyph and is not in the original.");
             int at = block.Length + added.Count;
@@ -388,7 +397,8 @@ public sealed class XenoFont
             for (int code = Base; code <= Highest; code++)
             {
                 int index = code - Base;
-                writer.WriteStartObject(char.ConvertToUtf32(XenoText.Character(code), 0).ToString());
+                int codePoint = code < Lead ? char.ConvertToUtf32(XenoText.Character(code), 0) : XenoText.WidePlane + (code - Lead);
+                writer.WriteStartObject(codePoint.ToString());
                 writer.WriteStartArray("rect"); writer.WriteNumberValue(index % 16 * 16); writer.WriteNumberValue(index / 16 * 12); writer.WriteNumberValue(16); writer.WriteNumberValue(11); writer.WriteEndArray();
                 writer.WriteNumber("advance", Advance(code)); writer.WriteEndObject();
             }

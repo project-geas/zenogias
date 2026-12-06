@@ -60,11 +60,15 @@ public sealed class XenoDiscSet : IDisposable
     {
         string[] chosen = [disc1Image, disc2Image];
         string?[] images = new string?[DiscCount];
+        XenoDiscRegion? region = null;
         for (int i = 0; i < DiscCount; i++)
         {
             using var image = new XenoDiscImage(chosen[i]);
             int actual = XenoDiscImage.DiscNumberOf(image.Identifier);
             if (images[actual - 1] != null) throw new InvalidDataException($"Both chosen images are Disc {actual} ({image.Identifier}).");
+            var discRegion = XenoDiscImage.RegionOfExecutable(image.Executable());
+            if (region != null && region != discRegion) throw new InvalidDataException("Both discs must be from the same region (US or Japan).");
+            region = discRegion;
             images[actual - 1] = chosen[i];
         }
         Directory.CreateDirectory(root);
@@ -78,6 +82,8 @@ public sealed class XenoDiscSet : IDisposable
 
     /// <summary>Disc 1 or 2.</summary>
     public XenoDisc Disc(int disc) => disc is >= 1 and <= DiscCount ? _discs[disc - 1] : throw new ArgumentOutOfRangeException(nameof(disc), disc, "Xenogears has discs 1 and 2.");
+    public XenoDiscRegion Region => Disc(1).Region;
+    public bool IsJapanese => Region == XenoDiscRegion.Japan;
 
     /// <summary>A file-table entry's original bytes (a fresh array the caller owns).</summary>
     public byte[] File(int disc, int index) => Disc(disc).File(index);
