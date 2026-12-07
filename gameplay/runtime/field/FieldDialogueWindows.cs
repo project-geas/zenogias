@@ -71,6 +71,9 @@ public sealed class FieldDialogueWindows
     public FieldDialogueWindow this[int index] => Windows[index];
     /// <summary>Optional constant text speed override from the boot executable (<see cref="FieldTextWindow.ReadSpeedOverride"/>).</summary>
     public byte? SpeedOverride;
+    /// <summary>Not retail, the player's option: a confirm while a window's page types fills the page at once
+    /// (<see cref="FieldTextWindow.FillPage"/>) instead of acting as retail's confirm. Off for the retail contracts.</summary>
+    public bool ConfirmFillsText;
     /// <summary>The portrait cache 8009c154 keeps beside the windows.</summary>
     public readonly FieldPortraits Portraits = new();
 
@@ -191,7 +194,7 @@ public sealed class FieldDialogueWindows
             if (window.Transition == 0)
             {
                 if (window.Text.Stopped != 0 && window.Choice != 0) window.Prompt = 0;
-                if ((pressed & 0x20) != 0) Confirm(window, setChoice);
+                if ((pressed & 0x20) != 0) Confirm(window, setChoice, ConfirmFillsText);
                 if (window.Text.Queue.Count == 0) window.Text.Enqueue(window.Message);
                 window.Text.Frame(source, sink, 0);
             }
@@ -208,7 +211,7 @@ public sealed class FieldDialogueWindows
                 window.Prompt = -1;
                 if (window.Transition == 0)
                 {
-                    if ((pressed & 0x20) != 0 && window.Age == 0) Confirm(window, setChoice);
+                    if ((pressed & 0x20) != 0 && window.Age == 0) Confirm(window, setChoice, ConfirmFillsText);
                     if (window.Text.Queue.Count == 0) window.Text.Enqueue(window.Message);
                     window.Text.Frame(source, sink, 0);
                     if (window.Text.Stopped != 0 && window.Choice != 0) window.Prompt = 0;
@@ -247,8 +250,10 @@ public sealed class FieldDialogueWindows
         window.Marker = (text.X + text.Column * 4, text.Y + row * 14 + 4);
     }
 
-    private static void Confirm(FieldDialogueWindow window, System.Action<int, byte> setChoice)
+    private static void Confirm(FieldDialogueWindow window, System.Action<int, byte> setChoice, bool fills)
     {
+        // The fill takes the press: the page finishes and the next confirm advances as retail's does.
+        if (fills && (window.Text.Flags & 4) != 0 && (window.Text.Flags & 0x248) == 0) { window.Text.FillPage(); return; }
         window.Choice = -1;
         setChoice(window.Owner, (byte)(window.ChoiceCursor + window.ChoiceFirst));
         window.Text.Confirm();

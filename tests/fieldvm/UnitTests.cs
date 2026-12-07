@@ -11,6 +11,35 @@ internal static class UnitTests
 {
     private static int _failures, _passes;
 
+    private sealed class PlainText : IFieldTextSource
+    {
+        public int FontLead => 0xff; public int FontNarrow => 0x80; public int FontTrail => 0; public int FontBase => 0x20;
+        public TextCursor SystemMember(int member) => throw new NotSupportedException();
+        public TextCursor Name(int slot) => throw new NotSupportedException();
+        public int PartyName(int code) => throw new NotSupportedException();
+        public int ItemName(int code) => throw new NotSupportedException();
+        public ReadOnlySpan<byte> Glyph(int lead, int code) => throw new NotSupportedException();
+    }
+
+    /// <summary>The player's fill (not retail): a confirm while the page types writes the rest of it in one frame, through a
+    /// 0f 00 pause, up to the page's key wait; after that confirm the text types one character a frame again.</summary>
+    private static void ConfirmFillsThePage()
+    {
+        byte[] message = [0x41, 0x42, 0x43, 0x0f, 0x00, 0x20, 0x44, 0x45, 0x03, 0x46, 0x47, 0x00];
+        var source = new PlainText(); var text = new FieldTextWindow();
+        text.Initialise(0, 0, 0, 40, 3);
+        text.Enqueue(new TextCursor(message, 0));
+        text.Frame(source);
+        Check(text.LineColumns[0] == 2 && (text.Flags & 8) == 0, "fill: one character in the first frame");
+        text.FillPage(); text.Frame(source);
+        Check(text.LineColumns[0] == 10 && text.Stop == 3 && (text.Flags & 8) != 0 && !text.Filling, "fill: the page up to its key wait in one frame, through the pause");
+        text.Confirm(); text.Frame(source);
+        Check(text.LineColumns[0] == 12 && !text.Filling, "fill: one character a frame after the key wait");
+        var plain = new FieldTextWindow(); plain.Initialise(0, 0, 0, 40, 3); plain.Enqueue(new TextCursor(message, 0));
+        plain.Frame(source); plain.Frame(source);
+        Check(plain.LineColumns[0] == 4, "fill: without it the text types one character a frame");
+    }
+
     private static void Check(bool condition, string what)
     {
         if (condition) _passes++;
@@ -47,6 +76,7 @@ internal static class UnitTests
     public static int Run()
     {
         StartupRunsSynchronously();
+        ConfirmFillsThePage();
         FrameBudgetIsEightInstructions();
         WaitEndsTheFrame();
         PriorityPreemptsAndResumes();

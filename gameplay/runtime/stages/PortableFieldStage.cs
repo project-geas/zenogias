@@ -135,6 +135,7 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         State.RandomEncounters = FieldEncounters.ForSection(_archive.Encounters);
         State.Menus.Resume = world.Resume;
         _dialogueWindows.SpeedOverride = FieldTextWindow.ReadSpeedOverride(disc.Executable());
+        _dialogueWindows.ConfirmFillsText = true;
 
         foreach (var obj in _sceneData.Objects)
         {
