@@ -678,8 +678,9 @@ public sealed partial class BattleEffectVm
     /// <summary>The kernel's rotating picture slots 8001f530 takes from: the campaign's (<see cref="XenoWorld.PictureSlots"/>,
     /// set by the field and battle hosts); a standalone interpreter starts its own at the image's 0.</summary>
     public RotatingPictureSlots PictureSlots = new();
-    /// <summary>The VRAM writes the last frame build queued (800251c8), applied at the end of the next battle frame
-    /// (80025044 after its VSync): the effects' MoveImage calls of a frame see the builds of the frame before.</summary>
+    /// <summary>The VRAM writes the frame build queued (800251c8), applied after the frame's VSync (80025044) and before its
+    /// DrawOTag (800bea34, 800bea40): the frame draws the parts it built over their own pictures, and the effects' MoveImage
+    /// calls of the next frame (its update list) see them.</summary>
     private readonly List<Xeno.Disc.SpriteUpload> _queuedVram = new();
     /// <summary>ClearImage (80044764) of a rectangle to black on the battle's one VRAM; null = no VRAM kept (headless).</summary>
     public Action<int, int, int, int>? ClearVram;
@@ -698,12 +699,12 @@ public sealed partial class BattleEffectVm
         _queuedVram.Clear();
     }
 
-    /// <summary>The battle frame's build step: the writes the last build queued reach VRAM (80025044), then 8001d468 builds
-    /// every queued sprite (+40 bit 17) in the order it was queued.</summary>
+    /// <summary>The battle frame's build step: 8001d468 builds every queued sprite (+40 bit 17) in the order it was queued
+    /// (800be8bc), and the writes it queued reach VRAM (80025044) before the frame is drawn.</summary>
     private void BuildFrames()
     {
-        FlushQueuedVram();
         foreach (var task in Tasks.Where(t => (t.U32(0x40) & 0x20000u) != 0).OrderBy(t => t.BuildOrder).ToArray()) Compose(task);
+        FlushQueuedVram();
     }
 
     /// <summary>8001d468 for one queued sprite (+40 bit 17), as the field's sprite step runs it for its actors' objects
