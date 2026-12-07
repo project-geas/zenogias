@@ -37,7 +37,7 @@ public sealed partial class PortableBattleStage : IDisposable
     private readonly BattleHudFrame _hud;
     private readonly List<MenuPacket> _hudPackets = new();
     private readonly PortableMenuFramePresenter _hudPresenter;
-    private readonly Action<BattlePhase> _onFinished;
+    private readonly Action<BattleExit> _onFinished;
     private readonly VramWriteTracker _hudWrites = new();
     private int _hudPage = -1;
     private readonly BattleCameraSubject[] _cameraSubjects = new BattleCameraSubject[BattleState.SlotCount];
@@ -46,7 +46,15 @@ public sealed partial class PortableBattleStage : IDisposable
     private bool _disposed;
     private readonly bool _battleFlashesDisabled;
 
+    /// <summary>A battle sprite pixel in world units: 1/32 (a PlayStation unit is 1/64, a sprite pixel two of them).</summary>
+
     public int Formation { get; }
+    /// <summary>The request this battle was started with (the starter's field or map, the entry mode, the music owner).</summary>
+    public BattleHandoff Request { get; }
+    /// <summary>The battle an event queued with OP24 that the main loop starts in place of the field (8001b790..8001b7cc),
+    /// once this one has finished.</summary>
+    public BattleHandoff? Next { get; private set; }
+    private readonly bool _musicContinues;
     public PsxVram Vram { get; } = new();
     public BattleEncounter Encounter { get; }
     public BattlePlayback Playback { get; }
@@ -58,12 +66,14 @@ public sealed partial class PortableBattleStage : IDisposable
         XenoDisc disc,
         XenoWorld world,
         XenoSound? sound,
-        int field,
-        byte[] encounters,
-        int formation,
-        Action<BattlePhase> onFinished,
-        IScreenOverlay? windowOverlay = null)
+        in BattleHandoff request,
+        Action<BattleExit> onFinished,
+        bool musicContinues = false)
     {
+        Request = request;
+        _musicContinues = musicContinues;
+        int field = request.Field, formation = request.Formation;
+        byte[] encounters = request.EncounterBlock(disc);
         _host = host;
         _disc = disc;
         _world = world;
@@ -75,15 +85,23 @@ public sealed partial class PortableBattleStage : IDisposable
         byte[] row = BattleArenaSource.Formation(encounters, formation);
         _arena = BattleArenaSource.Load(disc, row, Vram);
         Encounter = BattleEncounter.FromDisc(world, disc, field, encounters, formation);
-        if (Encounter.EventProgram != null) Encounter.AttachEvent(new BattleEventHost(this));
+        if (Encounter.EventProgram != null) Encounter.AttachEvent(_eventHost = new BattleEventHost(this));
         _enemySet = new BattleFormation(row).EnemySet;
-        Playback = new BattlePlayback(Encounter, disc, _enemySet, _arena.Configuration, world.NextRandom, BattleEntryMode.Encounter);
+        Playback = new BattlePlayback(Encounter, disc, _enemySet, _arena.Configuration, world.NextRandom, request.Entry, _arena.ModelParts);
         Playback.VramMove += (x, y, w, h, dx, dy) => Vram.Move(x, y, w, h, dx, dy);
         Playback.Fader += OnBattleFade;
+        // The effect interpreter's tremor (cb, 800c1410) starts the one scene shake (800b3658), as the event's does.
+        Playback.Tremor = Playback.Camera.Shake;
+        // The GTE's DQA / DQB (FLAG bit 15 of the battle's entries): InitGeom's, from the battle module's set-up (8001b894),
+        // whichever scene launched the battle.
+        Playback.Camera.DepthCue = Xeno.Field.GteDepthCue.Battle;
+        // 8001f530 takes pictures from the campaign's rotating slots.
+        Playback.Vm.PictureSlots = world.PictureSlots;
         Playback.Interface += OnBattleInterface;
-        CollectGearRigs();
+        // A Gear's drawing height (+36), which the battle camera's framing (800bc404) reads: the Gear's height 800aa600.
+        Playback.GearHeight = slot => Playback.Gears?.Controllers[slot] is { } gear ? (short)gear.Height() : (short)0;
 
-        var (doc, textures) = PortableFieldDiscDocument.BuildArena(_arena, _gearRigs);
+        var (doc, textures) = PortableFieldDiscDocument.BuildArena(_arena);
         _mount.Field.SetAffineTextures(320, 224);
         if (!_mount.Field.LoadField(doc, textures))
             throw new InvalidOperationException($"Failed to load portable battle arena for {field}.{formation}.");
@@ -91,7 +109,7 @@ public sealed partial class PortableBattleStage : IDisposable
 
         _vramPictures = new PortableVramPictures(_mount.Field, _arena.Textures);
 
-        var light = Ps1GteLight.Convert((0.45, 0.45, 0.45), (0.55, 0.55, 0.55), new Vector3(504, 4033, -504));
+        var light = ArenaLight(_arena.Configuration);
         _mount.Field.PrepareDirectionalLight("gte0");
         _mount.Field.SetAmbientLight(Ps1GteLight.ToRgba32(light.LinearAmbient), linearColor: true);
         _mount.Field.SetDirectionalLight("gte0", Ps1GteLight.ToRgba32(light.LinearDirectional), light.DirectionNormalized, linearColor: true);
@@ -103,7 +121,7 @@ public sealed partial class PortableBattleStage : IDisposable
             Ps1GteColourSteps.Shade,
             Ps1GteColourSteps.Limit));
 
-        InitBattleDialogue(disc, windowOverlay ?? _mount.EffectsOverlay, field, formation);
+        InitBattleDialogue(disc, _mount.EffectsOverlay, field, formation);
         InitBattleHudExtras(disc);
 
         Span<int> partyIds = stackalloc int[3];
@@ -117,14 +135,29 @@ public sealed partial class PortableBattleStage : IDisposable
             Labels = _hudSource.Labels(),
             Deathblow = _hudSource.DeathblowDisplay(),
         };
-        _hudPresenter = new PortableMenuFramePresenter(windowOverlay ?? _mount.EffectsOverlay, $"battle_hud_{field}_{formation}", order: 25)
+        _hudPresenter = new PortableMenuFramePresenter(_mount.EffectsOverlay, $"battle_hud_{field}_{formation}", order: 25)
         {
             Vram = Vram,
         };
         Vram.Written += _hudWrites.Record;
+        Vram.Written += LivePicturesWritten;
 
         BindCombatantSprites();
-        _sound?.EnterBattle();
+        // The battle's sound: the entry sounds of the request's mode (8001bbac, 8005954c), the field's battle piece with the
+        // field piece held (800783a0) unless the starter plays its own (the world map) or an OP24 chain keeps the current
+        // one (800594f8 clear), then the resident battle set.
+        if (_sound != null)
+        {
+            _sound.BattleEntry((int)request.Entry);
+            if (!request.StarterMusic && !musicContinues) _sound.StartBattleMusic(_sound.BattleMusic);
+            _sound.EnterBattle();
+        }
+        WirePlayback(disc);
+        if (_eventHost != null) RegisterEventSet(disc.DirectoryFile(BattleEncounter.EventDirectory, 4 - 2));
+        // 800711a0: battle start leaves the fader black (subtract white); without an event 800711c8 reveals the scene over
+        // 0x14 frames, with one the event's own fader (an opening OP1F) does.
+        OnBattleFade(2, 0xff, 0xff, 0xff, 1);
+        if (Encounter.EventProgram == null) OnBattleFade(2, 0, 0, 0, 0x14 * 2);
         float battleFovDeg = 2f * MathF.Atan(112f / BattleCamera.ScreenDistance) * (180f / MathF.PI);
         _mount.Field.SetCameraPerspective(battleFovDeg, 0.05f, 2000f);
         StartCamera();
@@ -135,12 +168,28 @@ public sealed partial class PortableBattleStage : IDisposable
         _mount.Field.CommitPresentationFrame();
     }
 
+    /// <summary>
+    /// The light the battle gives its lit models (the Gears): the combat interface program reads it from the arena
+    /// configuration ([800658c8]) at battle start (801e74d0..801e7570): light 0's direction (+464h, +466h, +468h, 4096 = 1,
+    /// SetLightMatrix), its colour (+46ch, +46eh, +470h, SetColorMatrix; 800h = 1) and the back colour (+474h..+476h,
+    /// SetBackColor; 80h = 1). The faces are lit by the GTE's normal-colour operations.
+    /// </summary>
+    private static Ps1GteLight.ConvertedLight ArenaLight(byte[] configuration)
+    {
+        short S(int at) => System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(configuration.AsSpan(at));
+        int lx = S(0x464), ly = S(0x466), lz = S(0x468);
+        int red = (ushort)S(0x46c), green = (ushort)S(0x46e), blue = (ushort)S(0x470);
+        byte backRed = configuration[0x474], backGreen = configuration[0x475], backBlue = configuration[0x476];
+        return Ps1GteLight.Convert((backRed / 128.0, backGreen / 128.0, backBlue / 128.0), (red / 2048.0, green / 2048.0, blue / 2048.0), new Vector3(lx, ly, lz));
+    }
+
     private void SyncScene()
     {
-        SyncCombatants();
-        SyncEffectTasks();
+        SyncEffectModels();
         SyncGears();
         SyncCamera();
+        PresentDrawings();
+        PresentArena();
     }
 
     private void OnBattleFade(int mode, int red, int green, int blue, int duration)
@@ -155,33 +204,59 @@ public sealed partial class PortableBattleStage : IDisposable
         _mount.Field.SetScreenColorEffect(color, Math.Max(1, duration), blend, false, gain, releaseWhenZero: true);
     }
 
+    /// <summary>The battle's one clock (<see cref="BattleFrameClock"/>): the blanks each drawn frame lasts and its update passes.</summary>
+    public BattleFrameClock Clock { get; } = new();
+
+    /// <summary>Runs the drawn battle frames due in <paramref name="delta"/> seconds: each lasts the vertical blanks (60 a
+    /// second) its clock gave it.</summary>
     public void Process(double delta, int padWord = 0)
     {
         if (_disposed || Finished) return;
-        _accum += delta * 30.0;
-        while (!_disposed && !Finished && _accum >= 1.0 - 1e-6)
+        _accum += delta * 60.0;
+        while (!_disposed && !Finished && _accum >= FrameVblanks - 1e-6)
         {
-            _accum -= 1.0;
+            _accum -= FrameVblanks;
             StepFrame(padWord);
         }
     }
 
+    /// <summary>One drawn battle frame (800be790 and the battle loop's work before it): the event slice while the battle
+    /// loop calls the event, else battle end or one tick of the rules; the action playback with the clock's update passes
+    /// (the effect tasks, Gear programs, fader and shake once per vertical blank, a camera update after each catch-up pass);
+    /// the view; the event's OP2B counters once per blank in HUD mode 2; the frame's elapsed blanks end it.</summary>
     public void StepFrame(int padWord = 0)
     {
         if (_disposed || Finished) return;
         _pressedPad = padWord & ~_heldPad;
         _heldPad = padWord;
+        // c3 54's screen warp runs a VSync loop of its own inside the opcode: the battle frame waits for it.
+        if (Playback.Vm.ScreenWarp != null) { HoldWarpFrame(); return; }
+        EndWarp();
         if (StepVictoryResults()) return;
-        if (Encounter.AdvanceEvent())
+        int passes = Clock.Passes, hudTicks = Clock.HudTicks;
+        if (Encounter.Event is { } ev) ev.ClockCountsWaits = true;
+        // The scene's presentation clock (screen colour effects: the fader task and the scene shake run in the update list)
+        // steps once per vertical blank.
+        for (int pass = 1; pass < passes; pass++) _mount.Field.AdvancePresentation();
+        // The warp ran inside a task's step (c3 54): the battle frame it stopped goes on with the rest of the effect tasks and
+        // the frame's other work, then draws.
+        if (Playback.Vm.FrameHeld) Playback.Frame(Clock, CatchUpCamera);
+        // A host routine that draws frames inside itself (a scripted cast, the voice wait) holds the loop: tasks, camera, view.
+        else if (_eventHost is { Holding: true })
         {
-            Playback.Frame();
+            Playback.Frame(Clock, CatchUpCamera);
+        }
+        else if (Encounter.AdvanceEvent())
+        {
+            Playback.Frame(Clock, CatchUpCamera);
         }
         else if (Encounter.State.Cycle.Stage == TurnStage.Finished)
         {
-            Playback.Frame();
+            Playback.Frame(Clock, CatchUpCamera);
             var fin = Encounter.State;
             if (fin.Queue.Requested == fin.Queue.Completed && !fin.Queue.Playback.AwaitingPlayback)
             {
+                Clock.End(BattleFrameCost.Elapsed(fin));
                 CompleteFinishedBattle(fin);
                 return;
             }
@@ -189,15 +264,20 @@ public sealed partial class PortableBattleStage : IDisposable
         else
         {
             Encounter.SetButtons(padWord);
-            Encounter.AdvanceTick(1);
-            Playback.Frame();
+            Encounter.AdvanceTick(hudTicks);
+            Playback.Frame(Clock, CatchUpCamera);
         }
+        // A c3 54 in this frame: its loop's first frame is what the screen shows next.
+        if (Playback.Vm.ScreenWarp != null) { HoldWarpFrame(); return; }
         SyncScene();
         _vramPictures.Flush();
         PresentHud();
         PresentBattleDialogue();
+        if (Encounter.Event is { } counted && Encounter.State.Script is { CameraMode: 2 })
+            for (int tick = 0; tick < hudTicks; tick++) counted.Tick();
         _mount.Field.AdvancePresentation();
         _mount.Field.CommitPresentationFrame();
+        Clock.End(BattleFrameCost.Elapsed(Encounter.State));
         var st = Encounter.State;
         bool queueDone = st.Queue.Requested == st.Queue.Completed && !st.Queue.Playback.AwaitingPlayback;
         if (st.Cycle.Stage == TurnStage.Finished && queueDone
@@ -226,58 +306,26 @@ public sealed partial class PortableBattleStage : IDisposable
         if (Finished) return;
         Finished = true;
         if (_world.Battle != null) _world.EndBattle();
-        _sound?.LeaveBattle();
-        _onFinished(Encounter.State.Phase);
+        ReleaseEventSet();
+        var exit = Encounter.Exit;
+        Next = ChainedBattle.Next(Request, Encounter.State.Script?.Chain, exit);
+        if (_sound != null)
+        {
+            _sound.LeaveBattle();
+            // 800790b0: the field's battle ends its piece; a starter that played its own brings it back itself, and a
+            // chained battle keeps the piece playing.
+            if (!Request.StarterMusic && Next == null) _sound.EndBattleMusic();
+        }
+        _onFinished(exit);
     }
 
 
+    /// <summary>The enemies' sprite sets go to the battle's VRAM (800ba984's loader); the combatants' sprites are drawn as
+    /// pieces (<see cref="PresentDrawings"/>).</summary>
     private void BindCombatantSprites()
     {
-        bool hasOnFootEnemy = false;
         for (int slot = 3; slot < Playback.Sprites.Length; slot++)
-            if (Playback.Sprites[slot] != null) { hasOnFootEnemy = true; break; }
-        if (hasOnFootEnemy) EnemySpriteRoster.Load(_disc, _enemySet, Vram);
-        for (int slot = 0; slot < Playback.Sprites.Length; slot++)
-        {
-            var task = Playback.Sprites[slot];
-            if (task == null) continue;
-            string id = $"slot_{slot}";
-            var pos = new Vector3(task.S32(0) / (64f * 65536f), -task.S32(4) / (64f * 65536f), task.S32(8) / (64f * 65536f));
-            _mount.Field.AddActor(id, -1, pos);
-            if (task.Primary is { } bank)
-            {
-                var words = bank.PaletteWords(0);
-                if (words.Length > 0)
-                    Vram.Write(task.SetRecord.Clut.X, task.SetRecord.Clut.Y, words.Length, 1, words);
-                var sheet = slot < 3
-                    ? new SpriteSheet(Vram, task.SetOrigin, null, task.SetRecord.Clut)
-                    : new SpriteSheet(Vram, task.SetOrigin);
-                var (charBank, images) = PortableCharacterBankBuilder.FromSpriteBank(bank, SpriteHost.Battle, sheet, 0, $"b{Formation}_s{slot}", pixelSize: 0.032f);
-                if (charBank.Frames.Count > 0)
-                {
-                    _mount.Field.SetCharacter(id, charBank, images);
-                    _mount.Field.SetCharacterVisibility(id, true);
-                }
-            }
-        }
-    }
-
-    private void SyncCombatants()
-    {
-        for (int slot = 0; slot < Playback.Sprites.Length; slot++)
-        {
-            var task = Playback.Sprites[slot];
-            if (task == null) continue;
-            string id = $"slot_{slot}";
-            if (!_mount.Field.HasActor(id)) continue;
-            var pos = new Vector3(task.S32(0) / (64f * 65536f), -task.S32(4) / (64f * 65536f), task.S32(8) / (64f * 65536f));
-            _mount.Field.SetActorPosition(id, pos);
-            bool visible = !task.Released && task.Frame != 0;
-            _mount.Field.SetActorVisible(id, visible);
-            _mount.Field.SetCharacterVisibility(id, visible);
-            if (task.Frame != 0)
-                _mount.Field.SetActorAnimation(id, $"frame.{task.Frame}{((task.U32(0x3c) & 8) != 0 ? ".m" : "")}");
-        }
+            if (Playback.Sprites[slot] != null) { EnemySpriteRoster.Load(_disc, _enemySet, Vram); return; }
     }
 
     private void StartCamera()
@@ -292,6 +340,14 @@ public sealed partial class PortableBattleStage : IDisposable
         Playback.CameraSubjects(_cameraSubjects);
         Playback.Camera.Frame(mask, _cameraSubjects);
         _framedMask = mask;
+    }
+
+    /// <summary>A catch-up pass's camera update (800be8ec): the scene shake's step and 800bbab8.</summary>
+    private void CatchUpCamera()
+    {
+        Playback.Camera.StepShake();
+        Playback.CameraSubjects(_cameraSubjects);
+        Playback.UpdateCamera();
     }
 
     private void SyncCamera()
@@ -313,6 +369,22 @@ public sealed partial class PortableBattleStage : IDisposable
         var target = new Vector3(cam.Target.X / 64f, -cam.Target.Y / 64f, cam.Target.Z / 64f) + shake;
         if (Vector3.DistanceSquared(eye, target) > 1e-4f)
             _mount.Field.SetCameraView(eye, target);
+        ShowGeomOffset();
+    }
+
+    private (int X, int Y) _shownOffset = (-1, -1);
+
+    /// <summary>The engine camera's projection centre: the GTE geometry offset (the draw context's (a0h, a4h), or what an
+    /// effect's SetGeomOffset set), y - 112 lines from the 224-line centre, in halves of the view. x stays at 160.</summary>
+    private void ShowGeomOffset()
+    {
+        var cam = Playback.Camera;
+        var offset = (cam.GeomOffsetX, cam.GeomOffsetY);
+        if (offset == _shownOffset) return;
+        if (offset.Item1 != 160) throw new InvalidOperationException($"The battle view draws the GTE offset x {offset.Item1} only at the screen centre (160).");
+        _shownOffset = offset;
+        if (!_mount.Field.SetCameraLensShift(new Vector2(0f, (offset.Item2 - 112) / 112f)))
+            throw new InvalidOperationException("The battle camera's projection centre was refused.");
     }
 
     private void PresentHud()
@@ -381,7 +453,9 @@ public sealed partial class PortableBattleStage : IDisposable
         if (_disposed) return;
         _disposed = true;
         if (_world.Battle != null) _world.EndBattle();
+        ReleaseEventSet();
         Vram.Written -= _hudWrites.Record;
+        Vram.Written -= LivePicturesWritten;
         _dialogueVram.Written -= _dialogueWrites.Record;
         _dialoguePresenter.Dispose();
         _hudPresenter.Dispose();

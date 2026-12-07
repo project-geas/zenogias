@@ -178,7 +178,7 @@ public sealed class XenoApp : IGameApp
         {
             _world = XenoNewGame.Create(ActiveDisc);
             _host.SetStageLayout(showVideo: false, show2DScreen: false, showNotice: false, showFrame: false, showField: true, showScenePicture: false);
-            EnterBattle(startBattle.Field, startBattle.Formation);
+            EnterBattle(new BattleHandoff(startBattle.Field, startBattle.Formation, true, null));
             return;
         }
         if (cliWorldMap is { } startMap)
@@ -242,58 +242,81 @@ public sealed class XenoApp : IGameApp
         _fieldStage = new PortableFieldStage(
             _host, ActiveDisc, _world, _sound, fieldWord & 0x3fff, entry,
             onFieldChange: (nextField, nextEntry) => EnterField(nextField, nextEntry),
-            onBattle: (formation, dest) => EnterBattle(fieldWord & 0x3fff, formation, dest),
+            onBattle: request => EnterBattle(request),
             onMenu: mode => OpenMainMenu(mode),
             onWorldMap: mode => EnterWorldMapFromField(mode),
             windowOverlay: _fieldWindowOverlay);
     }
 
-    public void EnterBattle(int fieldId, int formation, FieldBattleReturn? destination = null)
+    /// <summary>A battle from a field (71 / fe 84, a random encounter): the field stays paused beneath it.</summary>
+    public void EnterBattle(in BattleHandoff request, bool musicContinues = false)
     {
         _world ??= XenoNewGame.Create(ActiveDisc);
         _fieldStage?.SetVisible(false);
         if (_fieldStage != null) _fieldStage.Paused = true;
-        _battleStage?.Dispose();
-        var archive = FieldArchive.Load(ActiveDisc, fieldId);
-        byte[] encounters = archive.Encounters;
-        _battleStage = new PortableBattleStage(_host, ActiveDisc, _world, _sound, fieldId, encounters, formation, outcome =>
-        {
-            if (_world != null)
-                _world.ResultByte = outcome == BattlePhase.Defeat ? 2 : outcome == BattlePhase.Escaped ? 3 : 1;
-            var retField = _battleStage?.ReturnField ?? (destination is { } d ? (d.Field, d.Entry) : ((int Field, int Entry)?)null);
-            var retMovie = _battleStage?.ReturnMovie;
-            _battleStage?.Dispose();
-            _battleStage = null;
-            void ReturnToField()
-            {
-                if (retField is { } dest) EnterField(dest.Field, dest.Entry);
-                else _fieldStage?.RestartAfterBattle();
-            }
-            if (retMovie is { } movieFile && _moviePlayer != null)
-            {
-                _onMovieFinished = ReturnToField;
-                _host.SetStageLayout(showVideo: false, show2DScreen: false, showNotice: false, showFrame: true, showField: false, showScenePicture: false);
-                _moviePlayer.Play(ActiveDisc.Movie(movieFile), XenoMovieSubtitles.TryLoad(ActiveDisc, movieFile));
-                return;
-            }
-            ReturnToField();
-        }, windowOverlay: _fieldWindowOverlay);
-    }
-
-    public void EnterWorldMapBattle(byte[] encounters, int source, int formation)
-    {
-        if (_world == null || _discs == null || encounters.Length == 0) return;
         if (_worldMapStage != null) { _worldMapStage.Paused = true; _worldMapStage.SetVisible(false); }
         _battleStage?.Dispose();
         _host.SetStageLayout(showVideo: false, show2DScreen: false, showNotice: false, showFrame: false, showField: true, showScenePicture: false);
-        _battleStage = new PortableBattleStage(_host, ActiveDisc, _world, _sound, source, encounters, formation, outcome =>
+        _battleStage = new PortableBattleStage(_host, ActiveDisc, _world, _sound, request, BattleReturned, musicContinues);
+    }
+
+    /// <summary>The world map's random battle (80071774): the map's region block is the formation buffer, the map plays its
+    /// own battle piece, and the map resumes beneath it.</summary>
+    public void EnterWorldMapBattle(byte[] encounters, int source, int formation)
+    {
+        if (_world == null || _discs == null || encounters.Length == 0) return;
+        EnterBattle(new BattleHandoff(source, formation, true, null, BattleEntryMode.Encounter, encounters, StarterMusic: true));
+    }
+
+    /// <summary>
+    /// The battle has ended (its result program finished): the exit becomes the result byte 800594d0, which the field reads
+    /// as variable 0x46; a plain defeat (game over) goes to the title; event op 27's movie plays and the field mode enters
+    /// from the record's resume words (8001b77c..8001b808); an OP24 chain starts its battle in place of the field
+    /// (8001b790..8001b7cc); a resuming battle hands control back to its field or map, otherwise the request's field loads.
+    /// </summary>
+    private void BattleReturned(BattleExit exit)
+    {
+        var finished = _battleStage ?? throw new InvalidOperationException("A battle returned without its stage.");
+        var request = finished.Request;
+        var next = finished.Next;
+        var movie = finished.MovieRequest;
+        var returnMode = finished.Encounter.State.Script?.FieldReturn ?? BattleReturnMode.Reveal;
+        finished.Dispose();
+        _battleStage = null;
+        var world = _world ?? throw new InvalidOperationException("A battle returned without a campaign.");
+        world.ResultByte = (int)exit & 0xff;
+        if (exit == BattleExit.GameOver)
         {
-            if (_world != null)
-                _world.ResultByte = outcome == BattlePhase.Defeat ? 2 : outcome == BattlePhase.Escaped ? 3 : 1;
-            _battleStage?.Dispose();
-            _battleStage = null;
-            _worldMapStage?.ResumeAfterBattle();
-        }, windowOverlay: _fieldWindowOverlay);
+            _fieldStage?.Dispose(); _fieldStage = null;
+            _worldMapStage?.Dispose(); _worldMapStage = null;
+            EnterTitleField();
+            return;
+        }
+        if (movie is { } m)
+        {
+            var program = new XenoBootProgram(ActiveDisc, m.Mode, m.Selector, m.SkipLock, m.LastFrame);
+            if (!program.Plays) throw new InvalidOperationException($"Battle movie {m.Selector} is not on the disc.");
+            if (world.Resume.Field < 0 || world.Resume.Entry < 0) throw new InvalidOperationException("The save record has no resume field after the battle movie.");
+            _worldMapStage?.Dispose(); _worldMapStage = null;
+            _onMovieFinished = () => EnterField(world.Resume.Field, world.Resume.Entry);
+            if (_moviePlayer == null) { OnBootMovieFinished(); return; }
+            _host.SetStageLayout(showVideo: false, show2DScreen: false, showNotice: false, showFrame: true, showField: false, showScenePicture: false);
+            _moviePlayer.Play(ActiveDisc.Movie(program.MovieFile), XenoMovieSubtitles.TryLoad(ActiveDisc, program.MovieFile));
+            return;
+        }
+        if (next is { } chained) { EnterBattle(chained, musicContinues: true); return; }
+        if (request.Resume)
+        {
+            if (_worldMapStage != null)
+            {
+                _host.SetStageLayout(showVideo: false, show2DScreen: false, showNotice: false, showFrame: false, showField: true, showScenePicture: false);
+                _worldMapStage.ResumeAfterBattle();
+            }
+            else _fieldStage?.RestartAfterBattle(returnMode);
+            return;
+        }
+        var destination = request.Return ?? throw new InvalidOperationException($"Battle {request.Field}.{request.Formation} has no field to return to.");
+        EnterField(destination.Field, destination.Entry);
     }
 
     public void EnterWorldMapFromField(int mode)

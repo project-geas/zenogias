@@ -115,7 +115,7 @@ public partial class PortableRuntimeContracts : Node
             else if (_ticks == 15 && !_verifiedBattle)
             {
                 _verifiedBattle = true;
-                app.EnterBattle(47, 15);
+                app.EnterBattle(new Xeno.BattleHandoff(47, 15, true, null));
                 if (app.BattleStage == null || app.BattleStage.Formation != 15)
                     throw new InvalidOperationException("PortableBattleStage did not load battle 47.15.");
                 GD.Print($"XENO_PORTABLE_BATTLE_OK formation={app.BattleStage.Formation}");

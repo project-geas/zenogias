@@ -13,8 +13,9 @@ public sealed partial class PortableBattleStage
 {
     private const uint BattleFaceTable = 0x801e9b5c, BattleEventOverlayBase = 0x801e5000;
 
-    public (int Field, int Entry)? ReturnField { get; private set; }
-    public int? ReturnMovie { get; private set; }
+    /// <summary>Battle event op 27's request (801e77e4: 8004fe44..8004fe47, 80062514; 800d3338 = 1): with it the battle
+    /// mode leaves for game mode 6, the movie, which then enters the field mode from the record's resume words.</summary>
+    public (int Mode, int Selector, int SkipLock, int LastFrame)? MovieRequest { get; private set; }
 
     private int _heldPad;
     private int _pressedPad;
@@ -74,12 +75,41 @@ public sealed partial class PortableBattleStage
         _dialoguePresenter.Present(_dialogueFrame.Drawn());
     }
 
+    private BattleEventHost? _eventHost;
+    /// <summary>The event's own sound set ([800d3278]+0x818: directory 0x20 file 4, registered by the event start
+    /// 801e5588..801e55dc) while the battle runs.</summary>
+    private (uint Handle, int Identifier) _eventSet;
+
+    private int EventSetIdentifier(bool resident) => resident ? _sound!.BattleSetIdentifier
+        : _eventSet.Handle != 0 ? _eventSet.Identifier : throw new InvalidOperationException("Battle event sound with bank 0 before the event's set was registered (801e55dc).");
+
+    /// <summary>801e5588..801e55dc: the event start loads directory 0x20 file 4 and registers it (80038428).</summary>
+    private void RegisterEventSet(byte[] seds)
+    {
+        if (_sound == null) return;
+        if (seds.Length < 4 || !seds.AsSpan(0, 4).SequenceEqual("seds"u8)) throw new InvalidOperationException("The battle event's sound set (directory 0x20 file 4) is not a seds set.");
+        _eventSet = _sound.RegisterSet(seds);
+    }
+
+    /// <summary>801e56e0..801e574c: the set's sounds stop (8003a094) and it is unregistered (8003852c).</summary>
+    private void ReleaseEventSet()
+    {
+        if (_eventSet.Handle == 0 || _sound == null) return;
+        _sound.StopSetSounds(_eventSet.Handle); _sound.UnregisterSet(_eventSet.Handle); _eventSet = default;
+    }
+
+    /// <summary>Receives the name of each battle event host routine as the event calls it (diagnostics).</summary>
+    public static Action<string>? EventTrace;
+
     private sealed class BattleEventHost(PortableBattleStage stage) : BattleEventHostBase
     {
+        protected override void Note(string name) => EventTrace?.Invoke(name);
+
         public override bool Dialogue(int actor, int message, int portrait, int flags)
         {
             if (!stage._eventDialogueOpen)
             {
+                Note($"Dialogue actor={actor} message={message} portrait={portrait} flags={flags}");
                 var style = stage.Encounter.State.Script!.Dialogue;
                 int shown = flags == 0 ? (int)style.Flags : flags;
                 bool face = portrait != 0xff && (shown & 2) == 0;
@@ -105,12 +135,14 @@ public sealed partial class PortableBattleStage
                     stage._dialogueOwner.DialoguePortrait = 0x80;
                 }
 
-                var (cols, lines) = XenoText.WindowCells(stage.Encounter.EventMessages, message);
-                int cellW = Math.Clamp(cols * 2 + (face ? 17 : 0), 16, 70);
-                int boxW = cellW * 4 + 16;
-                int boxH = lines * 14 + 16;
-                int x = (320 - boxW) / 2;
-                int y = 224 - boxH - 8;
+                // 801e6ce8: width 12 per column + 18h (+40h with a portrait), 13 per line + 14h; x 7fffh centres it
+                // (a0h - width / 2), y 7fffh puts it at 10h, or 8ch with flag 4.
+                var (cols, messageLines) = XenoText.WindowCells(stage.Encounter.EventMessages, message);
+                var measure = style.Measure(cols, messageLines, true, face);
+                int boxW = measure.Width, lines = measure.Lines;
+                int cellW = Math.Max(1, (boxW - 16) / 4);
+                int x = style.X == 32767 ? 160 - boxW / 2 : (int)style.X;
+                int y = style.Y == 32767 ? ((shown & 4) != 0 ? 140 : 16) : (int)style.Y;
                 int facing = side != 0 ? 0x400 : 0;
                 int reqFlags = (face ? 0 : 2) | 1;
                 var win = stage._dialogueWindows[0];
@@ -145,6 +177,7 @@ public sealed partial class PortableBattleStage
 
         public override void GearAction(int gear, int targetMask, int action)
         {
+            Note($"GearAction gear={gear} targets={targetMask:x} action={action}");
             if (stage.Playback.Gears is { } gears && (uint)gear < (uint)gears.Controllers.Length && gears.Controllers[gear] != null)
                 stage.Playback.StartEventGearAction(gear, targetMask, action, () => stage.Encounter.Event?.GearActionFinished(gear));
             else
@@ -155,23 +188,135 @@ public sealed partial class PortableBattleStage
         public override void GearAnimation(int gear, int targetMask, int animation) =>
             stage.Playback.GearAnimation(gear, targetMask, animation);
 
-        public override void ReturnDestination(int field, int yaw, int entry, int mode) =>
-            stage.ReturnField = (field, entry);
+        /// <summary>801e7770 writes 8006f94e..8006f954, the save record's resume words +0x231a (field), +0x231c (camera),
+        /// +0x231e and +0x2320 (variable 2 of the field mode's start), which game mode 1 after a battle movie enters from.</summary>
+        public override void ReturnDestination(int field, int yaw, int entry, int mode)
+        {
+            var resume = stage._world.Resume;
+            resume.Field = field & 0xffff; resume.Camera = yaw & 0xffff; resume.Position = entry & 0xffff; resume.Entry = mode & 0xffff;
+        }
 
+        /// <summary>801e77e4: the movie game mode 6 plays when the battle ends; <paramref name="fade"/> is 8004fe47, the
+        /// pad lock.</summary>
         public override void Movie(int mode, int file, int fade, int frames) =>
-            stage.ReturnMovie = file;
+            stage.MovieRequest = (mode, file, fade, frames);
 
-        public override (int Resource, int Handle) BindChoreography(int participant, int asset) => (0, 0);
+        /// <summary>800b3658 (from 801e78f8): the battle's one scene shake task moves its amplitude to (x, y, z) over ticks * 2
+        /// steps; the camera adds its alternating offset (800c354c) to the view.</summary>
+        public override void SceneShake(int x, int y, int z, int ticks) => stage.Playback.Camera.Shake(x, y, z, ticks);
+
+        /// <summary>801e9958 / 801e7914 (80032e88 + 801e9978) / 801e9ad4: the event's choreography task on the battle effect
+        /// interpreter.</summary>
+        public override void Choreography(int handle, int clip) { Note($"Choreography handle={handle} clip={clip}"); stage.Playback.PlayChoreography(handle, clip); }
+        public override (int Resource, int Handle) BindChoreography(int participant, int asset) { Note($"BindChoreography participant={participant} asset={asset}"); return stage.Playback.BindChoreography(participant, asset); }
+        public override void RemoveChoreography(int handle, int resource) => stage.Playback.RemoveChoreography(handle);
+
+        /// <summary>801e9b2c: 800bc3f8(0) (restore mode 800c367c = 0), 800bc2f0(0) (camera mode 0) and the camera lock 800c37c8 = 1:
+        /// the battle camera holds its goals, and framing requests (800bc404) leave it alone.</summary>
+        public override void ResetCamera()
+        {
+            var camera = stage.Playback.Camera;
+            camera.RestoreMode = 0; camera.SetMode(0); camera.Locked = true;
+        }
+
+        /// <summary>801e7de4: the music's volume moves to <paramref name="volume"/> over <paramref name="ticks"/>.</summary>
         public override void MusicFade(int volume, int ticks) => stage._sound?.FadeMusic(volume, ticks);
+
+        /// <summary>801e7f70 -> 80039f18: a set sound on a free channel; bank 0 is the event's own set ([800d3278]+0x818),
+        /// otherwise the resident battle set (8005919c).</summary>
+        public override void Sound(bool resident, int sound, int volume, int pan)
+        {
+            if (stage._sound is { } output) output.PlaySetSound(stage.EventSetIdentifier(resident), sound, volume, pan);
+        }
+
+        /// <summary>801e7ff4 -> 8003a2e4: the level of the channels playing the sound.</summary>
+        public override void SoundVolume(bool resident, int sound, int volume)
+        {
+            if (stage._sound is { } output) output.SetSetSoundLevel(stage.EventSetIdentifier(resident), sound, volume);
+        }
+
+        /// <summary>801e80f0 on the battle's one combat state and drawing.</summary>
         public override bool Mount() => stage.Encounter.Mount(stage.Playback);
 
-        public override void SpriteTravel(int participant, int x, int y, int z, bool turn) =>
-            stage.Encounter.Event?.SpriteFinished(participant);
+        private void Actor(int participant)
+        {
+            if ((uint)participant >= BattleState.SlotCount || !stage.Encounter.State[participant].Filled)
+                throw new InvalidOperationException($"Battle event: participant {participant} holds no combatant (801e5a98).");
+        }
 
-        public override void SpriteAttack(int attacker, int target, int animation) =>
-            stage.Encounter.Event?.SpriteFinished(attacker);
+        /// <summary>801e9430: the sprite task plays <paramref name="animation"/> on the battle effect interpreter (800245d8;
+        /// negative = ~n from the alternate set) with the end callback 801e93e8 (80021bf8), which clears the participant's
+        /// busy byte.</summary>
+        public override void SpriteAnimation(int participant, int animation) => Play(participant, animation, -1);
 
-        public override void AbilityCast(int caster, int target, int ability) =>
-            stage.Encounter.Event?.SpriteFinished(caster);
+        private void Play(int participant, int animation, int target)
+        {
+            Actor(participant);
+            stage.Playback.StartEventAnimation(participant, animation, target, () => stage.Encounter.Event?.SpriteFinished(participant));
+        }
+
+        /// <summary>801e950c: 800245d8 with the sprite task's current animation (+af) again.</summary>
+        public override void SpriteAnimationRestart(int participant) => stage.Playback.RestartEventAnimation(participant);
+
+        /// <summary>801e9550: the sprite task's wait (+9e) and frame base (+34) return to 0, +40 bits 2..7 clear.</summary>
+        public override void SpritePlaybackReset(int participant) => stage.Playback.ResetEventPlayback(participant);
+
+        /// <summary>801e95e4 (walk: face, animation 2, distance task 800bf7c8 with the arrival 801e95b0) / 801e9694 (jump:
+        /// animation 3) on the participant's sprite task; the cycle callback 801e93e8 reports through SpriteFinished.</summary>
+        public override void SpriteTravel(int participant, int x, int y, int z, bool turn)
+        {
+            Actor(participant);
+            stage.Playback.StartEventTravel(participant, x, y, z, turn, () => stage.Encounter.Event?.SpriteFinished(participant));
+        }
+
+        /// <summary>OP45 each execution: 80085388 and 800c4000[target] = the damage type the attack drawing's f8 reads.</summary>
+        public override void PrepareScriptedDamage(int target, int damageType) => stage.Playback.PrepareEventDamage(target, damageType);
+
+        /// <summary>801e9894(attacker, target): the attacker acts on its target (+74); then 801e9430 plays the attack
+        /// animation, whose end reports through SpriteFinished.</summary>
+        public override void SpriteAttack(int attacker, int target, int animation) => Play(attacker, animation, target);
+
+        /// <summary>801e9700(caster, ability) + 801e9760(caster, target): the scripted cast on the battle playback; both
+        /// routines draw frames inside themselves, so the event holds (<see cref="Holding"/>) until the cast's tasks ended.</summary>
+        public override void AbilityCast(int caster, int target, int ability)
+        {
+            Actor(caster);
+            stage.Playback.StartEventCast(caster, ability);
+        }
+
+        /// <summary>Event ops 42 / 43: 8007ff14(0) and 800800e8(0); the cockpit is the battle HUD's.</summary>
+        public override void PartyStatus(bool open) => stage.Encounter.State.EventCockpit = open ? 0 : -1;
+
+        /// <summary>800b838c(set, clip): the voice plays; the routine does not return until the voice ends, drawing whole
+        /// battle frames meanwhile (800be790: tasks, camera, view), which the stage runs while <see cref="Holding"/>.</summary>
+        public override void Voice(int set, int clip)
+        {
+            if (stage._sound is not { } output) return;
+            output.StartVoice(set, clip); _voice = true;
+        }
+        private bool _voice;
+
+        /// <summary>A routine that draws frames inside itself (the scripted cast, the voice wait 800b84d4) holds the battle
+        /// loop: true while it runs; when the voice ended, its set and bank are released (800b84f4..800b8510).</summary>
+        public bool Holding
+        {
+            get
+            {
+                if (stage.Playback.EventCastRunning) return true;
+                if (!_voice) return false;
+                if (stage._sound!.VoicePlaying) return true;
+                stage._sound.EndVoice(); _voice = false; return false;
+            }
+        }
+
+        /// <summary>OP4A -> 8009c0e0(0): party slot 0 enters attack level 4 for 3 command turns (entity +148h = 4, +162h = 3)
+        /// and character 0's Gear special-option word gains bit 4000h (System Id).</summary>
+        public override void BattleRoutine9c0e0()
+        {
+            var slot0 = stage.Encounter.State[0];
+            slot0.AttackLevel = 4;
+            slot0.Mode4Turns = 3;
+            stage._world.Roster.Get(0).GearCommandFlags |= 0x4000;
+        }
     }
 }
