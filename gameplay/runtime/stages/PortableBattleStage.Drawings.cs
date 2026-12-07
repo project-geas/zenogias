@@ -45,8 +45,13 @@ public sealed partial class PortableBattleStage
     private static string EntryKey(int entry) => "battle-order-" + entry.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Files a polygon at <paramref name="entry"/> (corners in the 320x224 frame, packet order 0, 1, 2, 3).</summary>
-    private void AddPolygon(int entry, string? texture, Vector2[] corners, Vector2[] uv, Vector4[] colours, string blend)
-        => _screenPolygons.Add((entry, new PortableScreenPolygon(corners, colours, uv, texture, blend, 0, EntryDepth(entry))));
+    private void AddPolygon(int entry, string? texture, Vector2[] corners, Vector2[] uv, Vector4[] colours, string blend, float lift = 0)
+        => _screenPolygons.Add((entry, new PortableScreenPolygon(corners, colours, uv, texture, blend, 0, EntryDepth(entry) - lift)));
+
+    /// <summary>How far a sprite object's polygons stand in front of their entry (two entries, 32 view units, in engine
+    /// units). Retail files the battle ground by polygon, behind the combatants standing on it; the engine tests it per
+    /// pixel, so the ground's own depth at a combatant's feet, nearer than the entry's middle, covered the feet.</summary>
+    private const float SpriteLift = 32 / 64f;
 
     /// <summary>The frame's polygons, one engine key per entry (drawn last-added first); keys of entries no longer used are hidden.</summary>
     private void ShowScreenPolygons()
@@ -318,13 +323,13 @@ public sealed partial class PortableBattleStage
             Vector2[] uv = [new(p.U0 / 256f, p.V0 / 256f), new(p.U1 / 256f, p.V1 / 256f), new(p.U2 / 256f, p.V2 / 256f), new(p.U3 / 256f, p.V3 / 256f)];
             Vector4 Colour(float scale, float alpha) => p.Raw ? new Vector4(scale, scale, scale, alpha)
                 : new Vector4((p.Colour & 0xff) / 128f * scale, (p.Colour >> 8 & 0xff) / 128f * scale, (p.Colour >> 16 & 0xff) / 128f * scale, alpha);
-            if (!p.SemiTransparent) { AddPolygon(at, PagePicture(p.Page, p.Clut, 0), corners, uv, Corners(Colour(1, 1)), "mix"); continue; }
+            if (!p.SemiTransparent) { AddPolygon(at, PagePicture(p.Page, p.Clut, 0), corners, uv, Corners(Colour(1, 1)), "mix", SpriteLift); continue; }
             // Rate 0 averages: one layer, the STP texels at half alpha over the frame, the others opaque.
-            if (p.Rate == 0) { AddPolygon(at, PagePicture(p.Page, p.Clut, 3), corners, uv, Corners(Colour(1, 1)), "mix"); continue; }
+            if (p.Rate == 0) { AddPolygon(at, PagePicture(p.Page, p.Clut, 3), corners, uv, Corners(Colour(1, 1)), "mix", SpriteLift); continue; }
             var (_, blend) = Blended(1, 1, 1, p.Rate);
             float gain = p.Rate == 3 ? .25f : 1f;
-            AddPolygon(at, PagePicture(p.Page, p.Clut, 2), corners, uv, Corners(Colour(gain, 1)), blend);
-            AddPolygon(at, PagePicture(p.Page, p.Clut, 1), corners, uv, Corners(Colour(1, 1)), "mix");
+            AddPolygon(at, PagePicture(p.Page, p.Clut, 2), corners, uv, Corners(Colour(gain, 1)), blend, SpriteLift);
+            AddPolygon(at, PagePicture(p.Page, p.Clut, 1), corners, uv, Corners(Colour(1, 1)), "mix", SpriteLift);
         }
     }
 
