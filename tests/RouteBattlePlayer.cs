@@ -215,7 +215,15 @@ public sealed partial class RouteBattlePlayer
             { _guardActor=actor.Character;_guardTurn=state.Cycle.Requested;_guardTarget=_wantTarget; }
             return Press("ui_accept");
         }
-        if (++_moves > 24) { _log($"command {goal:x} not found on the ring: attack"); _intent = Intent.Attack; _moves = 0; return null; }
+        if (++_moves > 24)
+        {
+            // A ring the moves learned elsewhere may not hold here (a member with no AP left lights Combo and has no
+            // Attack): forget the learned moves and fall back to Guard, then to the command that is lit.
+            _moves = 0; _ring.Clear();
+            if (_intent == Intent.Guard) { _log($"command {goal:x} not found on the ring (menu {controls.Menu:x}): confirm the lit command"); _intent = Intent.Attack; return Press("ui_accept"); }
+            if (_intent == Intent.Attack) { _log($"command {goal:x} not found on the ring (menu {controls.Menu:x}): guard"); _intent = Intent.Guard; return null; }
+            _log($"command {goal:x} not found on the ring (menu {controls.Menu:x}): attack"); _intent = Intent.Attack; return null;
+        }
         int direction = Route(controls.Menu, goal);
         if (direction < 0)
         {

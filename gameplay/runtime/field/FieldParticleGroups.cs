@@ -90,6 +90,17 @@ public sealed class FieldParticleGroups
     public readonly List<FieldParticleDraw> Drawn = new();
 
     private readonly byte[] _overlay;
+    /// <summary>
+    /// 800a9f18's birth matrix at its sp+0x30: every birth writes its rotation there (RotMatrix 8003f738 for spaces 0 / 3,
+    /// the actor's matrix for 2, 801e72cc for 1) after 800a9f64 zeroed the translation words. The particle pass
+    /// (800a96f0..800a9828) calls the spawn 800aa6b4 and 800a9f18 from the same depth; the spawn's frame ends above that
+    /// slot and its callees (800a987c, 8003fa38, 8003f8cc, 8003f8b0) do not reach it, so the rotation a birth finds there
+    /// when 801e72cc writes nothing (the rig slot freed, 801e8030 nulled 801f8670[slot]) is the last birth's of the pass.
+    /// Between passes other code runs at that depth, so a slot left over from an earlier frame is that code's word; it is
+    /// kept as the last birth's rotation, which moves only that particle's direction about the origin. Null until a birth
+    /// has written it.
+    /// </summary>
+    private GteMatrix? _birthRotation;
     private const int OverlayBase = unchecked((int)0x8006faf0), ShapeTable = unchecked((int)0x800af27c), ViewOctants = unchecked((int)0x800af474);
     /// <summary>800a8eac: 80043a1c(0, rate, 0x3c0, 0x140) and 80043a58(0x100, 0xf7).</summary>
     private static ushort Page(int rate) => (ushort)((rate & 3) << 5 | 0x3c0 >> 6 | (0x140 & 0x100) >> 4);
@@ -270,11 +281,13 @@ public sealed class FieldParticleGroups
             {
                 if (space == 1)
                 {
-                    // 800a9f64 clears only the stack translation; 801e72cc may leave its rotation unwritten.
-                    // Native Stop(1) preserves Birth but sets Life=1 and emission=0. Such a pending birth never
-                    // draws: after it finishes, 800aa634 skips Draw and the next alive pass retires it. Native
-                    // sentinel rotations change its spatial words, but not any packet, RNG or lifetime result.
-                    if (source.RigRecordFrameIfWritten(b.Rig, b.Bone) is not { } written)
+                    // 800a9f64 clears only the stack translation; 801e72cc writes nothing for an empty rig slot, so the
+                    // birth turns by the last birth's rotation (_birthRotation) about the origin. Before any birth has
+                    // written it, only a pending birth Stop(1) left (Life 1, emission 0) is admitted: it never draws
+                    // (800aa634 skips Draw and the next alive pass retires it), so its spatial words are unobserved.
+                    if (source.RigRecordFrameIfWritten(b.Rig, b.Bone) is { } recorded) frame = recorded;
+                    else if (_birthRotation is { } stale) frame = stale with { TX = 0, TY = 0, TZ = 0 };
+                    else
                     {
                         if (p.Life != 1 || b.EmissionTicks != 0)
                             throw new InvalidOperationException($"800a9f18: group {group} owner {Owner[group]} bank {bank} particle {index} rig {b.Rig} bone {b.Bone} birth 1 life {p.Life} emission {b.EmissionTicks}: 801e72cc left an observable stack rotation unwritten.");
@@ -282,12 +295,12 @@ public sealed class FieldParticleGroups
                         p.RetiringUnwrittenFrame = true;
                         return; // the native birth pass does not decrement Life or draw
                     }
-                    frame = written;
                 }
                 else frame = source.WholeMatrix(b.Actor);
                 (ox, oy, oz) = PsxGte.RotTrans(frame, b.StartX, b.StartY, b.StartZ);
                 b.Word50 = 0x1000;
             }
+            _birthRotation = frame;
             frame = frame with { TX = 0, TY = 0, TZ = 0 };
             var turned = PsxGte.RotTransShort(frame, p.Vx, p.Vy, p.Vz);
             Xeno.Battling.BattlingMath.Normalize(turned.X, turned.Y, turned.Z, out var unit);
