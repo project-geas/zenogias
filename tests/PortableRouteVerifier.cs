@@ -1106,6 +1106,13 @@ public partial class PortableRouteVerifier : Node
                 else if (field.PlayerControlTicked) _noProgressTicks++;
                 if (!talk && !jump && _noProgressTicks >= 120 && _stepIndex + 1 < _routeEnd)
                 {
+                    // The point stands on no body layer (every surface under it refuses the walk): the recording aimed
+                    // at it and turned at the wall; the player stopped this near it has done the same.
+                    if (distSq <= 48 * 48 && !Standable(field, tx, tz))
+                    {
+                        AdvanceStep($"skip-blocked({tx},{tz})");
+                        continue;
+                    }
                     var np = _steps[_stepIndex + 1].Split(':');
                     if (np.Length >= 3 && int.TryParse(np[0], out int nf) && nf == field.FieldId
                         && int.TryParse(np[1], out int ntx) && int.TryParse(np[2], out int ntz))
@@ -1128,9 +1135,18 @@ public partial class PortableRouteVerifier : Node
                 }
                 uint pMat = (uint)field.Actor(playerIdx).Material;
                 bool steep = (pMat & 0x400000) != 0;
-                bool wantJump = (jump || steep) ? (_stepTicks % 8) < 2 : (RouteNavigation.NavJump || (_navMode && _noProgressTicks >= 90 && (_noProgressTicks % 30) < 2));
+                bool wantJump = (jump || steep) ? (_stepTicks % 8) < 2 : (RouteNavigation.NavJump || (_noProgressTicks >= 90 && (_noProgressTicks % 30) < 2));
                 bool useNav = !jump && (_navMode || distSq > 120 * 120) && distSq > 32 * 32;
                 var (wx, wz) = useNav ? NavigationPoint(field, playerIdx, tx, tz) : (tx, tz);
+                // A near point is steered at directly; when that stops gaining (a steep face or a wall between) and the
+                // planner knows a way to the point itself, that way is walked.
+                if (!useNav && !jump && _noProgressTicks >= 60 && distSq > 32 * 32)
+                {
+                    var plan = NavigationPoint(field, playerIdx, tx, tz);
+                    if (RouteNavigation.NavReached) { (wx, wz) = plan; useNav = true; }
+                }
+                if (_traceEvery > 0 && useNav && _stepTicks % 30 == 0)
+                    GD.Print($"COORD step={_stepIndex} aim=({wx},{wz}) goal=({tx},{tz}) at=({px},{pz}) L{field.ActorLayer(playerIdx)} note={RouteNavigation.NavNote} path={RouteNavigation.NavPathTriangles}");
                 int steerDx = wx - px, steerDz = wz - pz;
                 if ((pMat & 0x8000) != 0 && field.State.SurfacePushScale != 0 && (steerDx != 0 || steerDz != 0))
                 {
@@ -1525,6 +1541,18 @@ public partial class PortableRouteVerifier : Node
     }
 
     /// <summary>The next point to walk to on the way to (tx, tz), or the point itself when no plan is known.</summary>
+    /// <summary>Some body layer (all but the last, the camera's) has a walkable surface at (x, z).</summary>
+    private static bool Standable(PortableFieldStage field, int x, int z)
+    {
+        if (field.Walkmesh is not { } mesh) return true;
+        for (int l = 0; l < mesh.Layers.Length - 1; l++)
+        {
+            int t = mesh.Layers[l].Surface(x, z, out _);
+            if (t >= 0 && mesh.Layers[l].Triangles[t].Walkable) return true;
+        }
+        return false;
+    }
+
     private (int X, int Z) NavigationPoint(PortableFieldStage field, int playerIdx, int tx, int tz)
     {
         var plan = NavigationAim(field, playerIdx, tx, tz, -1);
