@@ -41,7 +41,7 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
     private readonly IScreenOverlay _windowOverlay;
     private readonly PortableMenuFramePresenter _windowPresenter;
     private (int Field, int Entry)? _pendingFieldChange;
-    private (int Formation, FieldBattleReturn? Destination)? _pendingBattle;
+    private BattleHandoff? _pendingBattle;
     private readonly FieldDialogueWindows _dialogueWindows = new();
     private readonly FieldWindowPackets _windowPackets;
     private readonly FieldWindowFrame _windowFrame = new();
@@ -56,7 +56,7 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
     private readonly IReadOnlyList<FieldEntrance> _entrances;
     private readonly FieldInterpreter _interpreter;
     private readonly Action<int, int> _onFieldChange;
-    private readonly Action<int, FieldBattleReturn?> _onBattle;
+    private readonly Action<BattleHandoff> _onBattle;
     private readonly Action<int> _onMenu;
     private readonly Action<int> _onWorldMap;
     private readonly Action<BattlingRequest, Action<bool>>? _onBattling;
@@ -91,7 +91,7 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         int fieldId,
         int entry,
         Action<int, int> onFieldChange,
-        Action<int, FieldBattleReturn?> onBattle,
+        Action<BattleHandoff> onBattle,
         Action<int> onMenu,
         Action<int> onWorldMap,
         IScreenOverlay? windowOverlay = null,
@@ -201,9 +201,16 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         Paused = false;
     }
 
-    public void RestartAfterBattle()
+    /// <summary>The field main loop starts again after a battle that resumes it (80077fc8..80077fe4, 8004f30c set): the
+    /// particle pass waits the main loop's start frames (80078d64 .. 8007923c), which the result byte 800594d0 and the
+    /// battle's return byte 8005942c (event OP49) choose; the restarted loop's record step publishes the result byte as
+    /// variable 0x46.</summary>
+    public void RestartAfterBattle(BattleReturnMode returnMode)
     {
         State.Control.Restart();
+        int frames = FieldControl.MainLoopStartFrames(_world.ResultByte, (int)returnMode);
+        State.Control.ParticlesSuspended = frames != 0;
+        State.Control.ParticleResumeFrames = frames > 0 ? frames : -1;
         _sound?.EnterField();
         _interpreter.RecordFrame();
         Paused = false;
@@ -286,7 +293,7 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         {
             _pendingBattle = null;
             _interpreter.StoreRecord();
-            _onBattle(battle.Formation, battle.Destination);
+            _onBattle(battle);
             return;
         }
         if (_pendingFieldChange is { } pending)

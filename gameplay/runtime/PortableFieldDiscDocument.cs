@@ -104,7 +104,7 @@ public static class PortableFieldDiscDocument
         return (document, textures);
     }
 
-    public static (PortableFieldDocument Document, Dictionary<string, RasterImage> Textures) BuildArena(BattleArenaData data, IReadOnlyList<(int Slot, GearRigData Rig)>? gearRigs = null)
+    public static (PortableFieldDocument Document, Dictionary<string, RasterImage> Textures) BuildArena(BattleArenaData data)
     {
         var billboards = data.ModelModes.ConvertAll(mode => mode switch { 1 => "y", 2 => "full", _ => "none" });
         var models = BuildModels(data.Models, billboards);
@@ -139,7 +139,7 @@ public static class PortableFieldDiscDocument
                     for (int i = 0; i < cols.Length; i++) cols[i] = Vec3(g.Colors[i]);
                     bgLayers.Add(new PortableBackgroundLayerSpec
                     {
-                        Mode = "gradient", Colors = cols, ReferenceSize = new Vector2(320, 224),
+                        Resource = ArenaLayerResource(bgLayers.Count), Mode = "gradient", Colors = cols, ReferenceSize = new Vector2(320, 224),
                         Height = (float)g.Height, Distance = (float)g.Distance, Priority = -128,
                         BandWidth = g.BandWidth is { } b ? (float)b : null,
                         LowerAnchorScale = g.LowerAnchorScale is { } l ? (float)l : null,
@@ -152,7 +152,7 @@ public static class PortableFieldDiscDocument
                     for (int i = 0; i < curve.Length; i++) curve[i] = new Vector2((float)c.PitchTiltCurve[i][0], (float)c.PitchTiltCurve[i][1]);
                     bgLayers.Add(new PortableBackgroundLayerSpec
                     {
-                        Mode = "plane", Texture = c.Texture, Height = (float)c.PlaneHeight,
+                        Resource = ArenaLayerResource(bgLayers.Count), Mode = "plane", Texture = c.Texture, Height = (float)c.PlaneHeight,
                         CameraHeightScale = 0.25f, WorldPeriod = (float)c.WorldPeriod,
                         UvVelocity = new Vector2((float)c.UvVelocity[0], (float)c.UvVelocity[1]),
                         PitchTiltCurve = curve, Priority = -127,
@@ -163,7 +163,7 @@ public static class PortableFieldDiscDocument
                 {
                     bgLayers.Add(new PortableBackgroundLayerSpec
                     {
-                        Mode = "panorama", Texture = p.Texture, PixelSize = new Vector2(p.Width, p.PixelHeight),
+                        Resource = ArenaLayerResource(bgLayers.Count), Mode = "panorama", Texture = p.Texture, PixelSize = new Vector2(p.Width, p.PixelHeight),
                         ReferenceSize = new Vector2(320, 224), Height = (float)p.Height, Distance = (float)p.Distance,
                         Turns = (float)p.Turns, FillBackground = false, Priority = -126,
                         DistanceScaleOffset = p.DistanceScale is { } s ? (float)s.Offset : null,
@@ -178,55 +178,6 @@ public static class PortableFieldDiscDocument
         foreach (string key in data.Textures.Order) textures[key] = ToRaster(data.Textures.Pictures[key]);
         foreach (var (name, picture) in data.LayerPictures) textures[name] = ToRaster(picture);
 
-        if (gearRigs != null)
-        {
-            var extraModels = new List<MeshModel>();
-            foreach (var (slot, rig) in gearRigs)
-            {
-                string prefix = $"g{slot}_";
-                foreach (var (tname, img) in rig.Textures.Pictures)
-                    textures[prefix + tname] = ToRaster(img);
-                for (int b = 0; b < rig.Bones.Length; b++)
-                {
-                    int blockIdx = rig.Bones[b].Model;
-                    if (blockIdx < 0 || blockIdx >= rig.Geometry.Blocks.Count) continue;
-                    var srcBlock = rig.Geometry.Blocks[blockIdx];
-                    var clonedGroups = new List<MeshGroup>(srcBlock.Groups.Count);
-                    foreach (var g in srcBlock.Groups)
-                    {
-                        clonedGroups.Add(new MeshGroup
-                        {
-                            Texture = string.IsNullOrEmpty(g.Texture) ? g.Texture : prefix + g.Texture,
-                            Blend = g.Blend,
-                            Opacity = g.Opacity,
-                            Cull = g.Cull,
-                            Unshaded = g.Unshaded,
-                            Vertices = g.Vertices,
-                            Uv = g.Uv,
-                            Colors = g.Colors,
-                            Normals = g.Normals,
-                            Morphs = g.Morphs,
-                            EnvironmentNormals = g.EnvironmentNormals,
-                            EnvironmentOrigin = g.EnvironmentOrigin,
-                            EnvironmentSize = g.EnvironmentSize,
-                        });
-                    }
-                    int modelIndex = models.Count + extraModels.Count;
-                    extraModels.Add(new MeshModel { Blocks = [new MeshBlock { Flags = srcBlock.Flags, Groups = clonedGroups }] });
-                    objects.Add(new PortableSceneObject(
-                        $"gear_{slot}_b{b}",
-                        modelIndex,
-                        Vector3.Zero,
-                        Vector3.Zero,
-                        Vector3.One,
-                        Visible: false,
-                        Sprite: false));
-                }
-            }
-            if (extraModels.Count > 0)
-                models.AddRange(BuildModels(extraModels, null));
-        }
-
         var document = new PortableFieldDocument
         {
             Models = models,
@@ -238,6 +189,46 @@ public static class PortableFieldDiscDocument
             EnvironmentModelCount = data.Models.Count,
         };
         return (document, textures);
+    }
+
+    /// <summary>The resource name of the arena's backdrop layer <paramref name="index"/> (its place among the arena's layers).</summary>
+    public static string ArenaLayerResource(int index) => $"arena.layer{index}";
+
+    /// <summary>A Gear rig's models, one per bone (null for a bone that draws no block), with its pictures named under
+    /// <paramref name="prefix"/>, to load into a stage while it runs (a battle's Gears are set up after its arena).</summary>
+    public static (PortableModel?[] BoneModels, Dictionary<string, RasterImage> Textures) BuildGearModels(GearRigData rig, string prefix)
+    {
+        var textures = new Dictionary<string, RasterImage>(StringComparer.Ordinal);
+        foreach (var (tname, img) in rig.Textures.Pictures) textures[prefix + tname] = ToRaster(img);
+        var boneModels = new PortableModel?[rig.Bones.Length];
+        for (int b = 0; b < rig.Bones.Length; b++)
+        {
+            int blockIdx = rig.Bones[b].Model;
+            if (blockIdx < 0 || blockIdx >= rig.Geometry.Blocks.Count) continue;
+            var srcBlock = rig.Geometry.Blocks[blockIdx];
+            var clonedGroups = new List<MeshGroup>(srcBlock.Groups.Count);
+            foreach (var g in srcBlock.Groups)
+            {
+                clonedGroups.Add(new MeshGroup
+                {
+                    Texture = string.IsNullOrEmpty(g.Texture) ? g.Texture : prefix + g.Texture,
+                    Blend = g.Blend,
+                    Opacity = g.Opacity,
+                    Cull = g.Cull,
+                    Unshaded = g.Unshaded,
+                    Vertices = g.Vertices,
+                    Uv = g.Uv,
+                    Colors = g.Colors,
+                    Normals = g.Normals,
+                    Morphs = g.Morphs,
+                    EnvironmentNormals = g.EnvironmentNormals,
+                    EnvironmentOrigin = g.EnvironmentOrigin,
+                    EnvironmentSize = g.EnvironmentSize,
+                });
+            }
+            boneModels[b] = BuildModels([new MeshModel { Blocks = [new MeshBlock { Flags = srcBlock.Flags, Groups = clonedGroups }] }], null)[0];
+        }
+        return (boneModels, textures);
     }
 
     public static List<PortableModel> BuildModels(IReadOnlyList<MeshModel> source, IReadOnlyList<string>? billboards)

@@ -43,6 +43,9 @@ public partial class PortableRouteVerifier : Node
     private int _battleCount;
     private int _shotIndex;
     private string? _shotDir;
+    /// <summary>Battle frames (counted from the battle's start) to capture as well, from --battle-shots=N,M.</summary>
+    private readonly HashSet<int> _battleShotFrames = new();
+    private int _battleFrames;
     private string? _saveIn;
     /// <summary>The field entrance a resumed save starts at (0 = the field's first entrance; the retail route enters the caverns at the upper terrace).</summary>
     private int _fieldEntry;
@@ -89,6 +92,8 @@ public partial class PortableRouteVerifier : Node
                     _walkTraceField = int.Parse(arg["--walk-trace-field=".Length..]);
                 else if (arg.StartsWith("--probe=", StringComparison.Ordinal))
                     _probePoints.Add(arg["--probe=".Length..]);
+                else if (arg.StartsWith("--battle-shots=", StringComparison.Ordinal))
+                    foreach (string frame in arg["--battle-shots=".Length..].Split(',', StringSplitOptions.RemoveEmptyEntries)) _battleShotFrames.Add(int.Parse(frame));
                 else if (arg.StartsWith("--shot-dir=", StringComparison.Ordinal))
                     _shotDir = arg["--shot-dir=".Length..];
                 else if (arg.StartsWith("--field-entry=", StringComparison.Ordinal))
@@ -106,6 +111,8 @@ public partial class PortableRouteVerifier : Node
             }
             if (!string.IsNullOrEmpty(_shotDir))
                 Directory.CreateDirectory(_shotDir);
+            if (_battleShotFrames.Count > 0)
+                Xeno.Stages.PortableBattleStage.EventTrace = name => GD.Print($"BATTLE_EVENT_HOST t={_battleFrames} {name}");
             if (_traceWalk) { FieldWalkSurface.Trace = m => GD.Print("WALK: " + m); FieldInterpreter.MoveTrace = m => GD.Print("MOVE: " + m); Xeno.Battle.BattleEffectVm.Trace = m => GD.Print("SPRITE: " + m); }
             else if (_walkTraceField >= 0) FieldWalkSurface.Trace = m =>
             {
@@ -290,6 +297,29 @@ public partial class PortableRouteVerifier : Node
                 _battlePlayer = new RouteBattlePlayer(msg => GD.Print("BATTLE_AI: " + msg));
                 GD.Print($"BATTLE_START #{_battleCount} step={_stepIndex} field={_lastField} prog={app.World?.Variables.Read(0, false)}");
                 QueueShot($"bat{_battleCount}_f{_lastField}", 4);
+                _battleFrames = 0;
+            }
+            if (_battleShotFrames.Contains(++_battleFrames) && _pendingShotName == null)
+            {
+                QueueShot($"bat{_battleCount}_t{_battleFrames}", 4);
+                var st = battle.Encounter.State; var pb = battle.Playback; var cam = pb.Camera;
+                var line = new System.Text.StringBuilder($"BATTLE_PROBE t={_battleFrames} phase={st.Phase} stage={st.Cycle.Stage} event={battle.Encounter.Event != null} eye=({cam.Eye.X},{cam.Eye.Y},{cam.Eye.Z}) target=({cam.Target.X},{cam.Target.Y},{cam.Target.Z}) geom=({cam.GeomOffsetX},{cam.GeomOffsetY})");
+                if (battle.Encounter.Event is { } ev)
+                {
+                    line.Append($" ev(actor={ev.Actor} pc={ev.Pc:x} holding={ev.Holding} calling={ev.Calling} combat={st.Script?.CombatActive})");
+                    for (int a = 0; a < Math.Min(6, ev.Actors.Length); a++)
+                    {
+                        var ea = ev.Actors[a]; int pc = ea.Pc[ea.Current];
+                        string code = pc + 4 <= ev.Code.Length ? Convert.ToHexString(ev.Code.Slice(pc, 4)) : "";
+                        line.Append($" a{a}(pc={pc:x} wait={ea.Waiting}/{ea.WaitTicks} gear={ea.GearPhase} op={code})");
+                    }
+                }
+                for (int slot = 0; slot < BattleState.SlotCount; slot++)
+                {
+                    var a = st[slot]; if (!a.Filled) continue;
+                    line.Append($" | s{slot} mounted={a.Mounted} hidden={a.Hidden} sprite={pb.Sprites[slot] != null} gear={pb.Gears?.Controllers[slot] != null} rig={pb.Gears?.Rigs[slot] != null}");
+                }
+                GD.Print(line.ToString());
             }
             int pad = 0;
             if (battle.Finished)
@@ -1086,6 +1116,14 @@ public partial class PortableRouteVerifier : Node
                             AdvanceStep($"skip-passed({tx},{tz})");
                             continue;
                         }
+                    }
+                    // The next step talks to an actor whose collision stops the player short of this point: the actor
+                    // step approaches it from here.
+                    else if (np.Length >= 2 && int.TryParse(np[0], out int af) && af == field.FieldId && np[1].StartsWith("a", StringComparison.Ordinal)
+                        && distSq <= 120 * 120)
+                    {
+                        AdvanceStep($"skip-to-actor({tx},{tz})");
+                        continue;
                     }
                 }
                 uint pMat = (uint)field.Actor(playerIdx).Material;

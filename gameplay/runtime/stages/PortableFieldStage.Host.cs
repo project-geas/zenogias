@@ -431,13 +431,17 @@ public sealed partial class PortableFieldStage
     public new void RequestBattle(int formation, FieldBattleReturn? destination)
     {
         base.RequestBattle(formation, destination);
-        _pendingBattle = (formation, destination);
+        // 71 / fe 84: the scripted entry mode (800b2356) becomes the selected one (8005954c); fe 84 with a destination
+        // returns to that field, otherwise this field resumes.
+        _pendingBattle = new BattleHandoff(FieldId, formation, destination == null,
+            destination is { } leave ? new FieldDestination(leave.Field, leave.Entry) : null, BattleEntryRegisters.Mode(EntryModes.Scripted));
     }
 
     public new void StartEncounter(int formation)
     {
         base.StartEncounter(formation);
-        _pendingBattle = (formation, null);
+        // 80079288: the random-encounter entry mode (800b2355) and the field resumes beneath the battle.
+        _pendingBattle = new BattleHandoff(FieldId, formation, true, null, BattleEntryRegisters.Mode(EntryModes.Encounter));
     }
 
     public new void MoveImage(int x, int y, int width, int height, int dx, int dy)

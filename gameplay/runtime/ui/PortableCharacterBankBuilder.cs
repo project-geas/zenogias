@@ -24,7 +24,8 @@ public static class PortableCharacterBankBuilder
         SpriteSheet? sheet,
         int variant,
         string namePrefix,
-        float pixelSize = DefaultPixelSize)
+        float pixelSize = DefaultPixelSize,
+        ICollection<(int X, int Y, int Width, int Height)>? reads = null)
     {
         var images = new Dictionary<string, RasterImage>(StringComparer.Ordinal);
         var frames = new List<PortableCharacterFrame>();
@@ -49,6 +50,7 @@ public static class PortableCharacterBankBuilder
             string frameId = f.ToString(CultureInfo.InvariantCulture);
             string imgName = $"{namePrefix}_f{frameId}";
             images[imgName] = new RasterImage(decoded.Image.Width, decoded.Image.Height, RasterFormat.Rgba8, decoded.Image.Pixels);
+            if (reads != null) foreach (var read in decoded.Reads) reads.Add(read);
             frames.Add(new PortableCharacterFrame(
                 Id: frameId,
                 ImageName: imgName,
