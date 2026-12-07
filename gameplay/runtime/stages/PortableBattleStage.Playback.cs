@@ -23,6 +23,8 @@ public sealed partial class PortableBattleStage
         Playback.Vm.UploadVram = (x, y, width, height, words) => Vram.Write(x, y, width, height, words);
         Playback.Vm.ClearVram = (x, y, width, height) => Vram.Fill(x, y, width, height, 0, 0, 0);
         Playback.Vm.StoreVram = (x, y, width, height) => Vram.Read(x, y, width, height);
+        // c3 54 copies the frame on screen into VRAM (2c0h, 100h).
+        Playback.Vm.CaptureDisplay = CaptureDisplay;
         Playback.LoadAbilityPictures = ability =>
         {
             var file = disc.DirectoryFile(BattleEffectBanks.AbilityDirectory, ability * 2 + 0x21);
