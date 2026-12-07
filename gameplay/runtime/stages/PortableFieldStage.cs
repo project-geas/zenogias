@@ -248,7 +248,14 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         if (!_disposed && !Paused) Movies.Begin(_drawBuffer);
     }
 
-    public void Process(double delta, int padWord)
+    public void Process(double delta, int padWord) => Process(delta, padWord, false);
+
+    /// <summary>Not retail, the player's fast-forward: with <paramref name="fastForward"/> and the confirm held while the
+    /// player does not control the field (a scripted scene: no control tick last frame, no movie), each vertical blank runs
+    /// <see cref="FastForwardRate"/> of the field's.</summary>
+    public const int FastForwardRate = 8;
+
+    public void Process(double delta, int padWord, bool fastForward)
     {
         if (_disposed || Paused) return;
         _movieScreen?.Tick(delta);
@@ -256,7 +263,8 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         while (!_disposed && !Paused && _vblankAccum >= 1.0 - 1e-6)
         {
             _vblankAccum -= 1.0;
-            StepVblank(padWord);
+            int rate = fastForward && (padWord & 0x20) != 0 && !State.PlayerControlTick && _movies is not { Running: true } ? FastForwardRate : 1;
+            for (int blank = 0; blank < rate && !_disposed && !Paused; blank++) StepVblank(padWord);
         }
     }
 

@@ -213,9 +213,10 @@ public sealed class FieldTextWindow
             {
                 int line = Line;
                 Step(source);
-                // 80034d58..80034d74: LoadImage(line[+2] + 0x50, raster): the strip of the line now written.
+                // 80034d58..80034d74: LoadImage(line[+2] + 0x50, raster): the strip of the line now written. The raster holds
+                // two lines' planes, so a line is uploaded only by its own step: a strip loaded again after the next line's
+                // first glyphs went into the raster would carry them into the line two above.
                 if (sink != null && Rasterized && Line < Slots.Length) sink.Upload(VramX, Slots[Line].RectY, RowWords, 13, Raster);
-                if (sink != null && Rasterized && line != Line && line < Slots.Length) sink.Upload(VramX, Slots[line].RectY, RowWords, 13, Raster);
                 if (!Filling || (Flags & 4) == 0 || EndPending != 0) break;
                 // A window that scrolls (+0x10 bit 0) moves its lines up with each new one: the fill stops there.
                 if ((Flags & 1) != 0 && line != Line) { Filling = false; break; }

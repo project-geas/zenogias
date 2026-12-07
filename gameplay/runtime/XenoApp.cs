@@ -446,7 +446,7 @@ public sealed class XenoApp : IGameApp
         if (_battleStage != null) { _battleStage.Process(delta, PollPadWord()); return; }
         if (_battlingStage != null) { _battlingStage.Process(delta, (ushort)PollPadWord()); return; }
         if (_worldMapStage != null) { _worldMapStage.Process(delta, PollPadWord()); return; }
-        if (_fieldStage != null) { _fieldStage.Process(delta, PollPadWord()); return; }
+        if (_fieldStage != null) { _fieldStage.Process(delta, PollPadWord(), fastForward: true); return; }
     }
 
     public bool HandleInputAction(string action)
