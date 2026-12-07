@@ -509,7 +509,8 @@ public sealed partial class PortableFieldStage
                 SpriteHost.Field,
                 placement.Sheet(Vram),
                 placement.Variant,
-                bankName);
+                bankName,
+                SpritePixelSize);
             _decodedSpriteBanks[key] = built;
         }
         if (built.Bank.Frames.Count > 0)

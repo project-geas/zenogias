@@ -25,6 +25,14 @@ public sealed partial class PortableFieldStage
     private readonly Dictionary<int, string> _shownFrames = new();
     private readonly Dictionary<int, bool> _framedSprites = new();
 
+    /// <summary>The part shift (+40 bits 8..12) and scale (+2c) a field actor's sprite object is drawn with.</summary>
+    private const int SpriteShift = 3, SpriteScale = 0xc00;
+
+    /// <summary>One sprite pixel in engine units: a part's corners are shifted by <see cref="SpriteShift"/> and scaled by
+    /// <see cref="SpriteScale"/> (8001e3d8) through the view, whose rotation the field's world scale also scales the scene's
+    /// geometry by (800afac4, <see cref="FieldCamera.WorldScale"/>); 64 source units are one engine unit.</summary>
+    private float SpritePixelSize => (SpriteScale << SpriteShift) / (64f * Math.Max(1, State.Camera.WorldScale));
+
     private void SetUpSpriteTask(int actor, in FieldSpriteSetup setup, SpriteBank bank, FieldSpritePlacement placement)
     {
         var state = Actor(actor);
@@ -52,8 +60,8 @@ public sealed partial class PortableFieldStage
         _spriteActors[task] = actor;
         task.Set32(0x3c, task.U32(0x3c) | 0x40000000u);
         SpriteVm.StartAnimation(task, 0);
-        task.Set32(0x40, (task.U32(0x40) & ~0x1f00u) | 3u << 8);
-        task.Set16(0x2c, 0xc00);
+        task.Set32(0x40, (task.U32(0x40) & ~0x1f00u) | (uint)SpriteShift << 8);
+        task.Set16(0x2c, SpriteScale);
         task.Set16(0x82, 0x2000);
         var at = ActorPosition(actor);
         task.Set32(0, at.X);
