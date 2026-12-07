@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using Xeno.Battle;
 using Xeno.Disc;
 using Xeno.Field;
@@ -23,6 +24,7 @@ public sealed partial class PortableFieldStage
     private readonly Dictionary<BattleEffectTask, int> _spriteActors = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<int> _spritesDrew = new();
     private readonly Dictionary<int, string> _shownFrames = new();
+    private readonly Dictionary<int, float> _spriteHeadings = new();
     private readonly Dictionary<int, bool> _framedSprites = new();
 
     /// <summary>The part shift (+40 bits 8..12) and scale (+2c) a field actor's sprite object is drawn with.</summary>
@@ -108,7 +110,7 @@ public sealed partial class PortableFieldStage
             }
         }
         _spritesDrew.Add(actor);
-        _shownFrames.Remove(actor);
+        _shownFrames.Remove(actor); _spriteHeadings.Remove(actor);
         PresentSprites();
     }
 
@@ -171,17 +173,56 @@ public sealed partial class PortableFieldStage
             if (_mount.Field.HasActor(id))
                 _mount.Field.SetCharacterVisibility(id, framed);
         }
+        float? heading = FaceSpritesToView();
         foreach (int actor in _spritesDrew)
         {
             if (!_spriteTasks.TryGetValue(actor, out var task) || task.Frame == 0) continue;
             string clip = $"frame.{task.Frame}{((task.U32(0x3c) & 8) != 0 ? ".m" : "")}";
-            if (_shownFrames.GetValueOrDefault(actor) == clip) continue;
             string id = Id(actor);
-            if (_mount.Field.HasActor(id))
-                _mount.Field.SetActorAnimation(id, clip);
+            if (!_mount.Field.HasActor(id)) { _shownFrames[actor] = clip; continue; }
+            if (_shownFrames.GetValueOrDefault(actor) == clip) continue;
+            if (heading is { } turn && _spriteHeadings.GetValueOrDefault(actor, float.NaN) != turn) { _mount.Field.SetActorHeading(id, turn); _spriteHeadings[actor] = turn; }
+            _mount.Field.SetActorAnimation(id, clip);
             _shownFrames[actor] = clip;
         }
         _spritesDrew.Clear();
+    }
+
+    /// <summary>
+    /// The frame a sprite task chooses is already drawn for the view (its .m twin mirrored, +3c bit 3), so the engine's
+    /// heading mirror must add nothing. The engine mirrors a camera-facing sprite whose heading lies at or past 22.5
+    /// degrees to the right of its camera (view bucket &gt; 0), measured against the camera it presents when the heading
+    /// is set; it takes the camera this frame sets later. The heading kept is the one farthest from mirrored for both
+    /// cameras (each allows 202.5 degrees, so they always share some), and every sprite actor is turned to it.
+    /// </summary>
+    private float? FaceSpritesToView()
+    {
+        if (_mount.Field.GetCameraView() is not { } shown) return null;
+        var frames = new List<(Vector3 Right, Vector3 Back)>(2) { (shown.Right, shown.Forward) };
+        var sight = _mount.Field.CameraTarget - _mount.Field.CameraEye;
+        float across = MathF.Sqrt(sight.X * sight.X + sight.Z * sight.Z);
+        // The camera the frame sets: looking along the sight line, its right axis reflected by the mirrored view.
+        if (across > 1e-6f) frames.Add((new Vector3(sight.Z, 0, -sight.X) / across, new Vector3(-sight.X, 0, -sight.Z) / across));
+        float best = float.NaN, bestMargin = float.NegativeInfinity;
+        for (int step = 0; step < 64; step++)
+        {
+            float candidate = step * MathF.Tau / 64 - MathF.PI;
+            var toward = new Vector3(MathF.Sin(candidate), 0, MathF.Cos(candidate));
+            float margin = float.PositiveInfinity;
+            foreach (var (right, back) in frames)
+            {
+                float angle = MathF.Atan2(Vector3.Dot(toward, right), Vector3.Dot(toward, back));
+                margin = MathF.Min(margin, MathF.Min(angle + MathF.PI, MathF.PI / 8 - angle));
+            }
+            if (margin > bestMargin) { bestMargin = margin; best = candidate; }
+        }
+        foreach (int actor in _spriteTasks.Keys)
+        {
+            string id = Id(actor);
+            if (!_mount.Field.HasActor(id) || _spriteHeadings.GetValueOrDefault(actor, float.NaN) == best) continue;
+            _mount.Field.SetActorHeading(id, best); _spriteHeadings[actor] = best;
+        }
+        return best;
     }
 
     private sealed class SpriteObjects(PortableFieldStage host) : BattleEffectHostBase(host._world.NextRandom)

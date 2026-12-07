@@ -410,6 +410,7 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         }
         cam.TakeView(State.Control.StartFrames);
         _mount.Field.SetCameraView(ToScene(cam.ViewEye), ToScene(cam.ViewTarget));
+        FaceSpritesToView();
     }
 
     private void SyncActors()
