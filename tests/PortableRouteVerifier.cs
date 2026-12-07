@@ -1117,6 +1117,14 @@ public partial class PortableRouteVerifier : Node
                             continue;
                         }
                     }
+                    // The next step talks to an actor whose collision stops the player short of this point: the actor
+                    // step approaches it from here.
+                    else if (np.Length >= 2 && int.TryParse(np[0], out int af) && af == field.FieldId && np[1].StartsWith("a", StringComparison.Ordinal)
+                        && distSq <= 120 * 120)
+                    {
+                        AdvanceStep($"skip-to-actor({tx},{tz})");
+                        continue;
+                    }
                 }
                 uint pMat = (uint)field.Actor(playerIdx).Material;
                 bool steep = (pMat & 0x400000) != 0;
