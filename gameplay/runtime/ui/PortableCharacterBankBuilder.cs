@@ -124,7 +124,7 @@ public static class PortableCharacterBankBuilder
             CameraFacing: true,
             Frames: frames,
             Clips: clips,
-            AnchorDepthBias: 0.125f);
+            AnchorDepthBias: 0.5f);
 
         return (bankDoc, images);
     }
