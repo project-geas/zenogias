@@ -253,7 +253,9 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
     /// <summary>Not retail, the player's fast-forward: with <paramref name="fastForward"/> and the confirm held while the
     /// player does not control the field (a scripted scene: no control tick last frame, no movie), each vertical blank runs
     /// <see cref="FastForwardRate"/> of the field's.</summary>
-    public const int FastForwardRate = 8;
+    public const int FastForwardRate = 8, SkipRate = 16, SkipLimit = 3600;
+    /// <summary>Not retail: the vertical blanks a skipped narration page may still fast-forward (0 none).</summary>
+    private int _skipBlanks;
 
     public void Process(double delta, int padWord, bool fastForward)
     {
@@ -263,9 +265,32 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         while (!_disposed && !Paused && _vblankAccum >= 1.0 - 1e-6)
         {
             _vblankAccum -= 1.0;
-            int rate = fastForward && (padWord & 0x20) != 0 && !State.PlayerControlTick && _movies is not { Running: true } ? FastForwardRate : 1;
-            for (int blank = 0; blank < rate && !_disposed && !Paused; blank++) StepVblank(padWord);
+            bool scripted = !State.PlayerControlTick && _movies is not { Running: true };
+            if (!fastForward || !scripted || TextRunning(frameless: false)) _skipBlanks = 0;
+            int rate = !fastForward || !scripted ? 1 : _skipBlanks > 0 ? SkipRate : (padWord & 0x20) != 0 ? FastForwardRate : 1;
+            for (int blank = 0; blank < rate && !_disposed && !Paused; blank++)
+            {
+                bool narration = TextRunning(frameless: true);
+                // While skipping, the confirm is pressed every other field frame: a script that waits for it between pages
+                // (the opening's 31 0020 loop) takes it as the player's next press.
+                StepVblank(_skipBlanks > 0 ? padWord & ~0x20 | ((_skipBlanks & 4) != 0 ? 0x20 : 0) : padWord);
+                // A confirm that ends a frameless page (narration, as the opening's) skips ahead to the next text instead of
+                // leaving the screen empty while the script's own waits run out.
+                if (fastForward && narration && (padWord & 0x20) != 0 && !TextRunning(frameless: false)) _skipBlanks = SkipLimit;
+                if (_skipBlanks > 0 && (--_skipBlanks == 0 || TextRunning(frameless: false) || State.PlayerControlTick)) { _skipBlanks = 0; break; }
+            }
         }
+    }
+
+    /// <summary>Some window's message runs (+0x10 bit 2); with <paramref name="frameless"/>, a frameless one (bit 1).</summary>
+    private bool TextRunning(bool frameless)
+    {
+        for (int index = 0; index < FieldDialogueWindows.Count; index++)
+        {
+            ushort flags = _dialogueWindows[index].Text.Flags;
+            if ((flags & 4) != 0 && (!frameless || (flags & 2) != 0)) return true;
+        }
+        return false;
     }
 
     private void FieldFrame()
