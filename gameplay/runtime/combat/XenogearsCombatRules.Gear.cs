@@ -353,7 +353,9 @@ public sealed partial class XenogearsCombatRules
         offence=unchecked((short)offence);
         if(ether)
         {
-            int amplifier=GearEtherAmplifier(attacker);if((aGear.Status7c&0x100)!=0 || amplifier==0)amplifier=4;
+            int amplifier=GearEtherAmplifier(attacker);
+            if(battle.Program.GearEtherAmplifierHalvedWhenDown){if((aGear.Status7c&0x100)!=0)amplifier>>=1;if(amplifier<4)amplifier=4;}
+            else if((aGear.Status7c&0x100)!=0 || amplifier==0)amplifier=4;
             offence=amplifier*unchecked((ushort)offence)/4;
             if(((aGear.Status80|aGear.Status82)&0x40)!=0)offence+=unchecked((ushort)offence)>>1;
         }
@@ -364,20 +366,23 @@ public sealed partial class XenogearsCombatRules
             // 8009da34..8009daf4: only the Gear's own Ether defence loses the armour-loss percentage.
             int gearDefence=GearEtherDefence(target);if(loss!=0 && gearDefence!=0)gearDefence=gearDefence*(100-loss)/100;
             if(target.Mounted)defence+=gearDefence;
-            if(((tGear.Status80|tGear.Status82)&0x20)!=0)defence+=unchecked((ushort)defence)>>1;
+            if(((tGear.Status80|tGear.Status82)&battle.Program.GearEtherDefenceBoost)!=0)defence+=unchecked((ushort)defence)>>1;
         }
         else if(loss!=0)defence=unchecked((ushort)defence)*(100-loss)/100;
         defence=unchecked((ushort)defence);
         ElementModifier(arguments,attacker,target,ref offence,ref defence,ref hit);
-        int aPower=aGear.Status80|aGear.Status82,tPower=tGear.Status80|tGear.Status82;
+        bool rebalanced=battle.Program.GearPhysicalRebalanced;
+        // Retail: the Gears' +80h|+82h, offence 8 / 2 raise and 4 / 1 lower, defence 4 / 1 raise and 8 / 2 lower. The rebalanced
+        // routine (8009cc7c..8009ce00) reads +80h alone and lowers by its own bits: offence 10h, defence 20h for a tenth.
+        int aPower=rebalanced?aGear.Status80:aGear.Status80|aGear.Status82,tPower=rebalanced?tGear.Status80:tGear.Status80|tGear.Status82;
         if((aPower&8)!=0)offence=unchecked((ushort)(offence+offence/5));
         if((aPower&2)!=0)offence=unchecked((ushort)(offence+offence/10));
         if((aPower&4)!=0)offence=unchecked((ushort)(offence-offence/5));
-        if((aPower&1)!=0)offence=unchecked((ushort)(offence-offence/10));
+        if((aPower&(rebalanced?0x10:1))!=0)offence=unchecked((ushort)(offence-offence/10));
         if((tPower&4)!=0)defence=unchecked((ushort)(defence+defence/5));
         if((tPower&1)!=0)defence=unchecked((ushort)(defence+defence/10));
         if((tPower&8)!=0)defence=unchecked((ushort)(defence-defence/5));
-        if((tPower&2)!=0)defence=unchecked((ushort)(defence-defence/10));
+        if((tPower&(rebalanced?0x20:2))!=0)defence=unchecked((ushort)(defence-defence/10));
         if((arguments.Element&0x10)!=0)
         {
             if((t.Status82&0x40)==0)t.Status80=(t.Status80|0x40)&0xffff;
@@ -388,8 +393,12 @@ public sealed partial class XenogearsCombatRules
         if((arguments.Element&0x20)!=0 && (t.Status82&0x80)==0)t.Status80=(t.Status80|0x80)&0xffff;
         if((t.Status80&0x40)!=0){defence=unchecked((ushort)(defence-(defence>>2)));t.Status80&=0xffbf;}
         if((a.Status80&0x80)!=0){offence=unchecked((ushort)(offence-(offence>>2)));a.Status80&=0xff7f;}
+        int recordPower=power;
         if((flags&0x400)!=0)power=20;
         int amount=defence!=0?(ether?5:4)*offence-(ether?4:3)*defence:(ether?5:4)*offence;
+        // 8009d030..8009d088 (rebalanced): offence * 4 (5) less an eighth of the offence, plus the record's power +11h (read before
+        // flag 400h makes it 20), less defence * 3 (4).
+        if(rebalanced)amount=(ether?5:4)*offence-(offence>>3)+recordPower-(defence!=0?(ether?4:3)*defence:0);
         if(arguments.PowerMode<2)amount=unchecked(power*amount)/20;
         if(amount<=0)amount=0;
         else if(amount<15)amount+=Roll(world)%3;
@@ -407,15 +416,20 @@ public sealed partial class XenogearsCombatRules
             case 3:amount=0;packet.Type=4;break;
             case 4:packet.Type=2;break;
         }
-        // 8009d2b4..8009d300: after a failed cast (800d2dc4) an ether record's nonzero amount is divided by three.
-        if(battle.EtherCastFailed && ether && amount!=0)amount/=3;
+        // 8009d2b4..8009d300: after a failed cast (800d2dc4) an ether record's nonzero amount is divided by three; the rebalanced
+        // routine doubles it (8009d2ec..8009d300).
+        if(battle.EtherCastFailed && ether && amount!=0)amount=rebalanced?amount*2:amount/3;
         packet.Amount=Math.Clamp(amount,0,battle.GearDamageCap);
-        if(packet.Type==0 && (flags&0x800)!=0)
+        bool weaponRider=(flags&0x800)!=0,recordRider=(flags&0x4000)!=0;
+        if(packet.Type==0 && (weaponRider || recordRider))
         {
-            GearStatus(world,target,ref packet,unchecked((sbyte)aGear.WeaponAccuracy0),aGear.WeaponStatusChance0,aGear.WeaponStatusMask0,5,out error);
+            // 8009c3f8..8009c410: 8009dbfc(1) the weapon's status, 8009dbfc(0) the record's own accuracy +1ch, group +1dh and
+            // mask +1eh with its power +11h the duration; retail tests 800h first, a rewritten program may test 4000h first.
+            if(recordRider && (!weaponRider || battle.Program.GearRecordRiderFirst))
+                GearStatus(world,target,ref packet,arguments.Accuracy,arguments.Group,arguments.StatusMask,arguments.Power,out error);
+            else GearStatus(world,target,ref packet,unchecked((sbyte)aGear.WeaponAccuracy0),aGear.WeaponStatusChance0,aGear.WeaponStatusMask0,5,out error);
             if(error!=null)return new(false,error);
         }
-        else if(packet.Type==0 && (flags&0x4000)!=0)return new(false,"Unconverted Gear record status rider.");
         return CommandResult.Success;
     }
 

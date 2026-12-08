@@ -225,6 +225,8 @@ public sealed class BattleState
     public bool EtherCastFailed;
     /// <summary>Damage caps from the battle overlay (8009564c foot, 8009d310 Gear; retail 9999, int.MaxValue when uncapped).</summary>
     public int FootDamageCap = 9999, GearDamageCap = 9999;
+    /// <summary>The battle program's rewritten sites the installed disc holds (retail unless a patch rewrote them).</summary>
+    public Xeno.Disc.BattleProgramVariants Program = Xeno.Disc.BattleProgramVariants.Retail;
     public int CurrentDrawingRecipient=>DrawingRecipient<0?Queue.Playback.Current.Target:DrawingRecipient;
     public int NextDrawingRecipient
     {
@@ -514,6 +516,7 @@ public readonly record struct CombatCommand(
     int Group = 0,
     int Mask = 0,
     int Duration = 0,
+    int StatusMask = 0,
     BattleParticipant? ModifierTarget = null,
     StatusExpiration? Completion = null,
     int Cursor = 0,

@@ -42,7 +42,7 @@ public sealed partial class BattleEncounter
         var script=new EnemyAiScript(disc.DirectoryFile(BattleSource.EnemyDirectory,source.EnemySet*2));
         var encounter=new BattleEncounter(world,document.RootElement,commands??new(new XenogearsCombatRules()),script);
         var overlay=new BattleOverlayTables(disc);
-        encounter.State.FootDamageCap=overlay.FootDamageCap;encounter.State.GearDamageCap=overlay.GearDamageCap;
+        encounter.State.FootDamageCap=overlay.FootDamageCap;encounter.State.GearDamageCap=overlay.GearDamageCap;encounter.State.Program=Xeno.Disc.BattleProgramVariants.Read(overlay);
         if (DiscEvent(disc,source) is { } battleEvent) encounter.InstallEvent(battleEvent.Program,battleEvent.Messages);
         return encounter;
     }

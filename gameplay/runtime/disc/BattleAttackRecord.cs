@@ -120,7 +120,10 @@ public static class BattleAttackRecord
             // replace it with the Ether term.
             int components = attack[0x10];
             bool sumUsed = attack[0x1a] == 0 || attack[0x1a] == 2 && (flags & 0x100) == 0;
-            if ((flags & ~(mounted ? 0xbd21 : 0xbd61)) != 0 || sumUsed && (components & (mounted ? 0x18 : 0x08)) != 0 || attack[0x1a] > 2 || attack[0x1b] > 1 || (attack[0x22] & ~0x3f) != 0)
+            // A Gear's flag 4000h runs the status selector 8009dbfc(0) after a type-0 result (8009c3f8..8009c410) with the
+            // record's accuracy +1ch, group +1dh, mask +1eh and power +11h as the duration (which of 800h / 4000h wins when
+            // both are set is the program's: BattleProgramVariants.GearRecordRiderFirst).
+            if ((flags & ~(mounted ? 0xfd21 : 0xbd61)) != 0 || sumUsed && (components & (mounted ? 0x18 : 0x08)) != 0 || attack[0x1a] > 2 || attack[0x1b] > 1 || (attack[0x22] & ~0x3f) != 0)
                 return (null, "Physical record requires another weapon, element or damage handler.");
             fields.Add(("power", attack[0x11])); fields.Add(("hit_modifier", (sbyte)attack[0x15]));
             if (flags != 0) fields.Add(("attack_flags", flags));
@@ -130,6 +133,11 @@ public static class BattleAttackRecord
             if (attack[0x22] != 0) fields.Add(("element", attack[0x22]));
             if (mounted && U16(attack, 8) != 0) fields.Add(("resist_mask", U16(attack, 8)));
             if ((flags & 0x800) != 0 && !mounted) { fields.Add(("post_group", attack[0x1d])); fields.Add(("post_mask", U16(attack, 0x1e))); }
+            if (mounted && (flags & 0x4000) != 0)
+            {
+                if (attack[0x1d] == 0x0c && U16(attack, 0x1e) == 0) return (null, "Gear status group 0ch divides by a zero mask (8009e110 divu).");
+                fields.Add(("rider_accuracy", (sbyte)attack[0x1c])); fields.Add(("rider_group", attack[0x1d])); fields.Add(("rider_mask", U16(attack, 0x1e)));
+            }
             return Make("physical");
         }
         if (kind == 3)
