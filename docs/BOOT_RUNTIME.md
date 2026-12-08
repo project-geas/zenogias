@@ -196,9 +196,32 @@ member 43 and the Result program's `18/0`), appended Gear part rows and repeated
 disc holds them. `dotnet run --project tests/domain/XenoDomainContracts.csproj -c Release -- --pw-discs=<installed root>`
 builds every catalogue the game needs before its first frame from an installed (patched) disc pair.
 
-Battles are not yet supported on Perfect Works Build discs: its `0038` rewrites about 190 sites of the battle program
-(Gear attack-record status riders on flag `4000h`, the failed-cast multiplier at `0x8009d2ec`, new routines, the Gear
-result table), which the hand-ported battle rules do not model.
+Battles on Perfect Works Build discs are partly supported. Its `0038` rewrites about 190 sites of the battle program.
+`BattleProgramVariants.Read` identifies each ported site by the SHA-256 of its words and the caves it jumps to (option
+words such as the damage caps zeroed), selects the retail, bug-fix or rebalanced routine, and refuses any other words.
+`XenoDomainContracts --pw-discs=<install>` prints the routines each installed disc holds.
+
+| Site | Rebalanced routine |
+| --- | --- |
+| `8009c3f8` | Gear record status rider (flag `4000h`) tested before the weapon's |
+| `8009d978` | Gear Ether amplifier halved under ETH Down, at least 4 |
+| `8009cbc4..8009d354` | Gear damage: `+80h` power bits, offence*4 - offence/8 + power - defence*3, failed cast doubled |
+| `8009dae0` | Gear Ether defence boost bit `80h` |
+| `80094eec..80095690` | On-foot damage: defence tenth bits, pierce (flag 8), offence*4 - offence/4 + power - defence*3 |
+| `80097348` + `8009b3c0` | Power mode 2 twentieth |
+| `80097660` + `80083154`, `80095c2c` | Defence byte factor, Gear armour halving; the bug-fix patch's Def Up (`80097718`) |
+| `800965ec` + `80095cdc` | Element defence factor |
+| `8009962c` | Status timer slots |
+| `80096888` | Ether cast roll inverted |
+| `8009452c`, `800958d8..80095c2c`, `80095cb4`, `800c3494` | On-foot post-hit steps (flags `4000h`, 4, `80h`; kind 2 duration `+12h`) |
+
+Where the patch reads machine state the runtime has no model of, the rules follow the patch's stated intent and say so
+in place: the on-foot Combo test reads a stale stack byte (`801ffc8d`), so the battle's Combo flag stands in for it.
+
+Not yet ported: the new Drives (entity `+20h..+24h`, written by the patched menu programs), Billy's ammunition element
+(`80094390`, which also needs the retail record-element write), the booster, fuel and Hyper Mode routines
+(`8009a2d4`, `8009a9d8`, `8009c4bc`), the deathblow and critical calculation (`8009b46c`), the Weltall attack scale
+(`80098a88`), and the HUD, Gear VM and battle effect edits. Those sites still run the retail routine.
 
 ## Japanese discs
 

@@ -115,9 +115,11 @@ both the data-level changes and the executable/overlay options work automaticall
   Perfect Works Build softsub executable hook (`0x800289dc` / `0x80046208`, cue table `0x80017208`, 4bpp MDEC-strip
   subtitle files) composited onto decoded movie frames by `XenoMovieSubtitles`.
 
-Not yet supported: Perfect Works Build also rewrites parts of the battle program (about 190 sites in `0038`, among
-them new Gear attack-record status riders and the failed-cast multiplier). A battle whose records or code paths the
-runtime does not model refuses to start instead of approximating them.
+Partly supported: Perfect Works Build also rewrites parts of the battle program (about 190 sites in `0038`). The
+battle rules read each rewritten routine they port from the installed disc and run the patched version only when the
+disc holds it (`BattleProgramVariants`); retail discs always run the retail rules. The Gear and on-foot damage,
+offence, defence, element, status-timer, cast-roll and post-hit routines are ported; Drives, the booster and fuel
+routines, the deathblow calculation, Hyper Mode and the battle effect and HUD edits are not yet.
 
 See [Perfect Works Build details](docs/BOOT_RUNTIME.md#perfect-works-build-discs) for exact addresses and verification.
 
