@@ -10,7 +10,8 @@ namespace Xeno.Tests.BattleData;
 /// <summary>
 /// Battle data decoded from the disc. encounter --disc=IMAGE --out=DIR F.B:FIGHTERS ... writes the encounter source
 /// BattleEncounter reads (FIGHTERS: character/gear[/m] joined by '+', e.g. 70.15:0/0/m+3/4/m).
-/// records --disc=IMAGE: decodes every record of every attack bank (on foot and mounted) and counts the reasons.
+/// records --disc=IMAGE [--list]: decodes every record of every attack bank (on foot and mounted) and counts the reasons;
+/// --list also prints each refused record (bank, index, bytes, reason).
 /// </summary>
 internal static class Program
 {
@@ -41,16 +42,22 @@ internal static class Program
             case "records":
             {
                 var bank = new BattleBank(disc); var reasons = new SortedDictionary<string, int>(StringComparer.Ordinal); int decoded = 0, total = 0;
-                void Count(byte[] records, bool mounted)
+                bool list = args.Contains("--list");
+                void Count(string bankName, byte[] records, bool mounted)
                 {
                     for (int index = 0; index + BattleAttackRecord.Size <= records.Length; index += BattleAttackRecord.Size)
                     {
-                        total++; if (BattleAttackRecord.Decode(records.AsSpan(index, BattleAttackRecord.Size), mounted, out var reason) != null) decoded++; else { string key = System.Text.RegularExpressions.Regex.Replace(reason!, "kind [0-9]+", "kind N"); reasons[key] = reasons.GetValueOrDefault(key) + 1; }
+                        total++; if (BattleAttackRecord.Decode(records.AsSpan(index, BattleAttackRecord.Size), mounted, out var reason) != null) decoded++; else
+                        {
+                            string key = System.Text.RegularExpressions.Regex.Replace(reason!, "kind [0-9]+", "kind N"); reasons[key] = reasons.GetValueOrDefault(key) + 1;
+                            // --list: one line per refused record (bank, index, its bytes), to compare two discs.
+                            if (list) Console.WriteLine($"REFUSED {bankName} {index / BattleAttackRecord.Size} {Convert.ToHexString(records.AsSpan(index, BattleAttackRecord.Size))} {reason}");
+                        }
                     }
                 }
-                Count(bank.CommonAttacks, false); Count(bank.CommonAttacks, true);
-                for (int character = 0; character < 11; character++) Count(bank.CharacterAttacks(character), false);
-                int gears = 0; for (int gear = 0; ; gear++) { try { Count(bank.GearAttacks(gear), true); gears++; } catch (System.IO.InvalidDataException) { break; } }
+                Count("common", bank.CommonAttacks, false); Count("common-mounted", bank.CommonAttacks, true);
+                for (int character = 0; character < 11; character++) Count($"character{character}", bank.CharacterAttacks(character), false);
+                int gears = 0; for (int gear = 0; ; gear++) { try { Count($"gear{gear}", bank.GearAttacks(gear), true); gears++; } catch (System.IO.InvalidDataException) { break; } }
                 Console.WriteLine($"BATTLEDATA_RECORDS disc={disc.DiscNumber} records={total} decoded={decoded} refused={total - decoded} gear_banks={gears}");
                 foreach (var (reason, count) in reasons) Console.WriteLine($"  {count,5} {reason}");
                 return 0;

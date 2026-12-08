@@ -145,7 +145,7 @@ public sealed partial class XenogearsCombatRules
     }
 
     /// <summary>Retail 80096494: weapon/record element against weakness and resistance, then the trait-10h scalings.</summary>
-    private static void ElementModifier(in CombatCommand arguments,BattleParticipant attacker,BattleParticipant target,ref int offence,ref int defence,ref int hit)
+    private static void ElementModifier(BattleState battle,in CombatCommand arguments,BattleParticipant attacker,BattleParticipant target,ref int offence,ref int defence,ref int hit)
     {
         var a=attacker.Character;var t=target.Character;bool ether=(arguments.AttackFlags&0x100)!=0;
         int attackElements=attacker.Mounted?a.Gear.Status84|a.Gear.Status86:a.Status8c|a.Status8e;
@@ -161,6 +161,15 @@ public sealed partial class XenogearsCombatRules
         }
         if(element==2 && (resistance&1)!=0 || element==1 && (resistance&2)!=0 || element==4 && (resistance&8)!=0 || element==8 && (resistance&4)!=0)elementFactor+=3;
         offence=unchecked((ushort)(offence*Math.Max(1,elementFactor)/10));
+        // Rebalanced 80095cdc / 80095d14: an elemental attack (record or weapon element) meets a defence factor of 10, raised
+        // by 2 under the target's +88h bit 800h (a Gear's +80h bit 100h) and lowered by 2 under 400h (4000h).
+        if(battle.Program.ElementDefenceRebalanced && element!=0)
+        {
+            int status=target.Mounted?t.Gear.Status80:t.Status88,defenceFactor=10;
+            if((status&(target.Mounted?0x100:0x800))!=0)defenceFactor+=2;
+            if((status&(target.Mounted?0x4000:0x400))!=0)defenceFactor-=2;
+            defence=unchecked((ushort)(defence*defenceFactor/10));
+        }
         if((a.Status32&16)!=0)offence=unchecked((ushort)(offence+offence/5));
         if((t.Status32&16)!=0)defence=unchecked((ushort)(defence+defence/5));
     }
@@ -398,7 +407,7 @@ public sealed partial class XenogearsCombatRules
         }
         else if(loss!=0)defence=unchecked((ushort)defence)*(100-loss)/100;
         defence=unchecked((ushort)defence);
-        ElementModifier(arguments,attacker,target,ref offence,ref defence,ref hit);
+        ElementModifier(battle,arguments,attacker,target,ref offence,ref defence,ref hit);
         bool rebalanced=battle.Program.GearPhysicalRebalanced;
         // Retail: the Gears' +80h|+82h, offence 8 / 2 raise and 4 / 1 lower, defence 4 / 1 raise and 8 / 2 lower. The rebalanced
         // routine (8009cc7c..8009ce00) reads +80h alone and lowers by its own bits: offence 10h, defence 20h for a tenth.

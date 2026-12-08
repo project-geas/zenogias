@@ -107,7 +107,9 @@ public static class BattleAttackRecord
             // its defence mode +1bh: 0 defence plus armour, where the ether flag skips the +84h bit 100h boost
             // (8009768c..800976c8, 800977bc), 1 the Ether defence (800977c4).
             if ((flags & 0x100) != 0 && (attack[0x1a] is not (1 or 2) || attack[0x1b] > 1)) return (null, "Unconverted ether power or defence selector.");
-            if ((flags & 0x100) == 0 && (attack[0x1a] == 1 || attack[0x1b] != 0 || attack[0x22] != 0 && !mounted)) return (null, "Unverified physical stat or element selector.");
+            // On foot an element's low nibble reaches only the element modifier 80096494; bits 10h / 20h also run the
+            // status writes of 80095178..80095300, which are unported on foot.
+            if ((flags & 0x100) == 0 && (attack[0x1a] == 1 || attack[0x1b] != 0 || (attack[0x22] & 0x30) != 0 && !mounted)) return (null, "Unverified physical stat or element selector.");
             // Flag 2000h is read only by the counterattack step 800968c0; 20h zeroes the attack term (800972f4); 800h on
             // foot runs the weapon status selector 80095b44 after the post-hit step 800946f4 with group +1dh / mask +1eh.
             // Flag 40h is read only by the on-foot hit roll (80096aec: a recipient with entity flag 80h at +15ah is missed).
@@ -123,7 +125,11 @@ public static class BattleAttackRecord
             // A Gear's flag 4000h runs the status selector 8009dbfc(0) after a type-0 result (8009c3f8..8009c410) with the
             // record's accuracy +1ch, group +1dh, mask +1eh and power +11h as the duration (which of 800h / 4000h wins when
             // both are set is the program's: BattleProgramVariants.GearRecordRiderFirst).
-            if ((flags & ~(mounted ? 0xfd21 : 0xbd61)) != 0 || sumUsed && (components & (mounted ? 0x18 : 0x08)) != 0 || attack[0x1a] > 2 || attack[0x1b] > 1 || (attack[0x22] & ~0x3f) != 0)
+            // On foot, flags 4000h (the record's status rider), 4 (the 6eh status clear) and 80h (the rider on the attacker) run
+            // after a type-0 result (80094550..80094588; the rebalanced dispatcher adds 80h, 80095be0) with accuracy +1ch, group
+            // +1dh, mask +1eh, and the power +11h or (rebalanced, flags 480h) +12h as the duration; flag 8 is the rebalanced
+            // routine's pierce (8009536c). The rules refuse 80h and 8 on a retail program.
+            if ((flags & ~(mounted ? 0xfd21 : 0xfded)) != 0 || sumUsed && (components & (mounted ? 0x18 : 0x08)) != 0 || attack[0x1a] > 2 || attack[0x1b] > 1 || (attack[0x22] & ~0x3f) != 0)
                 return (null, "Physical record requires another weapon, element or damage handler.");
             fields.Add(("power", attack[0x11])); fields.Add(("hit_modifier", (sbyte)attack[0x15]));
             if (flags != 0) fields.Add(("attack_flags", flags));
@@ -133,6 +139,11 @@ public static class BattleAttackRecord
             if (attack[0x22] != 0) fields.Add(("element", attack[0x22]));
             if (mounted && U16(attack, 8) != 0) fields.Add(("resist_mask", U16(attack, 8)));
             if ((flags & 0x800) != 0 && !mounted) { fields.Add(("post_group", attack[0x1d])); fields.Add(("post_mask", U16(attack, 0x1e))); }
+            if ((flags & 0x4084) != 0 && !mounted)
+            {
+                fields.Add(("rider_accuracy", attack[0x1c])); fields.Add(("rider_group", attack[0x1d])); fields.Add(("rider_mask", U16(attack, 0x1e)));
+                fields.Add(("rider_duration", attack[0x12]));
+            }
             if (mounted && (flags & 0x4000) != 0)
             {
                 if (attack[0x1d] == 0x0c && U16(attack, 0x1e) == 0) return (null, "Gear status group 0ch divides by a zero mask (8009e110 divu).");
@@ -147,12 +158,13 @@ public static class BattleAttackRecord
             fields.Add(("power", attack[0x11])); fields.Add(("accuracy", attack[0x1c])); fields.Add(("accuracy_mode", chanceMode)); fields.Add(("stat_selector", mode));
             return Make("drain");
         }
-        if (kind == 2 && ((flags & ~0x4000) == 0 || flags is 0x0101 or 0x8101))
+        if (kind == 2 && ((flags & ~0x4480) == 0 || flags is 0x0101 or 0x8101))
         {
             if ((flags & 0x100) != 0 && attack[0x1d] is not (0 or 2 or 5 or 7 or 9)) return (null, "Unconverted Ether status group.");
             // 80095a78: 80097964(accuracy +1ch, group +1dh, mask +1eh), then 800995a0 stores duration 5 (flag 4000h) or the power.
             fields.Add(("power", attack[0x11])); fields.Add(("accuracy", attack[0x1c])); fields.Add(("group", attack[0x1d])); fields.Add(("mask", U16(attack, 0x1e)));
             if (flags != 0) fields.Add(("attack_flags", flags));
+            if ((flags & 0x480) != 0) fields.Add(("duration", attack[0x12]));
             if ((flags & 0x100) != 0) fields.Add(("cast_bonus", attack[0x14]));
             return Make("status");
         }

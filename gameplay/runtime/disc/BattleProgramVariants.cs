@@ -44,6 +44,22 @@ public sealed record BattleProgramVariants
     /// <summary>80097660..80097730 (80097610's defence terms) with the caves 80083154 and 80095c2c.</summary>
     public FootDefenceRule FootDefence { get; init; }
 
+    /// <summary>800965ec..80096714 with the caves 80095cdc..80095d48 (80096494, the element modifier): the rebalanced
+    /// defence factor of an elemental attack.</summary>
+    public bool ElementDefenceRebalanced { get; init; }
+
+    /// <summary>8009962c..80099794 (800995a0, the status timer slot of a group and mask): the rebalanced mapping.</summary>
+    public bool StatusTimersRebalanced { get; init; }
+
+    /// <summary>80096888 (80096834, the Ether cast roll): the rebalanced branch marks the cast failed when the roll is below
+    /// the caster's Ether plus the record's bonus.</summary>
+    public bool EtherCastRollInverted { get; init; }
+
+    /// <summary>The on-foot post-hit steps: 8009452c..80094590 (the dispatcher), 800958d8..80095c2c (the status, status-clear
+    /// and weapon routines), the cave 80095cb4 and the result-kind table 800c3494..800c34b0. Rebalanced: the weapon status
+    /// then, outside a Combo, flag 4000h / 4 / 80h; kind 2 at 800959b0 (flags 480h, duration +12h), kind 5 moved.</summary>
+    public bool FootEffectsRebalanced { get; init; }
+
     public static BattleProgramVariants Read(BattleOverlayTables overlay)
     {
         if (overlay.IsJapanese) return Retail;
@@ -71,6 +87,18 @@ public sealed record BattleProgramVariants
                 new("d3a06e39f162b16b6506221a3ba4c07aa51a387ff737dad3e2ec807768c5ea30", 0x80097660, 0x80097730),
                 new("1d5992f64b0dc6a6d159e783e3ec38e9fee10e628ac025fa790069572f63ffaf", 0x80097660, 0x80097730),
                 new("e35702589400c3893cf2875cbfeb338903bef945701aa298153ab767724fe07a", 0x80097660, 0x80097730, 0x80083154, 0x8008317c, 0x80095c2c, 0x80095cb4)),
+            ElementDefenceRebalanced = Site(overlay, [],
+                new("f837efffeb11e6c1f7ece02725ae7006e17797acf2a1b754e585b808266b96fc", 0x800965ec, 0x80096714),
+                new("108bb908ce77abbf8f20d9fca7083e53af84677fcfee28fde2961e16eb039358", 0x800965ec, 0x80096714, 0x80095cdc, 0x80095d48)) == 1,
+            StatusTimersRebalanced = Site(overlay, [],
+                new("5ad6b02f7dc89c80458d7a0fe2145cace01434830ad6f0065b6f56fa763a7973", 0x8009962c, 0x80099794),
+                new("270e4e3dc709d110742f4c839aa54a64219067e5ffe678ba100d400b099b7274", 0x8009962c, 0x80099794)) == 1,
+            EtherCastRollInverted = Site(overlay, [],
+                new("7da6741d6494912842016913e312668d88d8ead515f9a26ceb19117ef1944fb1", 0x80096888, 0x8009688c),
+                new("64a7a339ccc17728d711fa06e0d553500f217c0c8a36f50f511eac5ad1cc9a68", 0x80096888, 0x8009688c)) == 1,
+            FootEffectsRebalanced = Site(overlay, [],
+                new("ff113dd50a5a199dbac90d49a1994bddca7b2af863e76ba433b271feb58523cd", 0x8009452c, 0x80094590, 0x800958d8, 0x80095c2c, 0x800c3494, 0x800c34b0),
+                new("d622c7e4b5d38d7a0e9e601cc9ab909340cbac8f5cccb7a4fd340a19fdb1f8d4", 0x8009452c, 0x80094590, 0x800958d8, 0x80095c2c, 0x80095cb4, 0x80095cdc, 0x800c3494, 0x800c34b0)) == 1,
         };
     }
 

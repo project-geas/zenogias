@@ -412,7 +412,8 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
                 if (actor.CommandLoadout == 1 &&
                     (uint)action.DamageRecord < profile.EtherCastBonuses.Length &&
                     profile.EtherCastBonuses[action.DamageRecord] is >= 0 and var castBonus)
-                    if (world.NextRandom() % 100 >= actor.CombatEther + castBonus) { battle.ConditionMessage = 0x38; battle.EtherCastFailed = true; }
+                    // 80096888: the roll fails at or above Ether + bonus; the rebalanced branch fails below it (the doubled cast).
+                    if (world.NextRandom() % 100 < actor.CombatEther + castBonus == battle.Program.EtherCastRollInverted) { battle.ConditionMessage = 0x38; battle.EtherCastFailed = true; }
                 foreach (var target in arguments.Targets)
                 {
                     if ((action.TargetMask & (1 << target.Slot)) == 0) continue;
@@ -913,8 +914,8 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
             if (caster == null || recipient == null || !ReferenceEquals(battle[caster.Slot], caster) || !ReferenceEquals(battle[recipient.Slot], recipient) || !caster.Filled || !recipient.Filled)
                 return new(false, "Invalid status participant.");
             var modifier = arguments.ModifierTarget;
-            if (arguments.Group is 5 or 7 or 9 && StatusTimerIndex(arguments.Group, arguments.Mask) >= 0 && (modifier == null || !ReferenceEquals(battle[modifier.Slot], modifier) || !modifier.Filled)) return new(false, "Invalid status modifier participant.");
-            SetStatusDuration(caster, recipient, modifier, arguments.Group, arguments.Mask, arguments.Duration);
+            if (arguments.Group is 5 or 7 or 9 && StatusTimerIndex(battle.Program, arguments.Group, arguments.Mask) >= 0 && (modifier == null || !ReferenceEquals(battle[modifier.Slot], modifier) || !modifier.Filled)) return new(false, "Invalid status modifier participant.");
+            SetStatusDuration(battle.Program, caster, recipient, modifier, arguments.Group, arguments.Mask, arguments.Duration);
             if (arguments.Completion != null) arguments.Completion.Completed = arguments.Completion.Requested;
             return CommandResult.Success;
         }
@@ -951,11 +952,13 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
             // duration (5 when record flag 4000h is set, else the power byte). Without flag 4000h a selector that
             // did not apply publishes miss type 6.
             if(!TryParticipants(battle,arguments,out var attacker,out var target))return new(false,"Invalid combat participant.");
-            if(((arguments.AttackFlags&~0x4000)!=0 && arguments.AttackFlags is not (0x0101 or 0x8101)) || arguments.Group is < 0 or > 255 || arguments.Mask is < 0 or > 0xffff)return new(false,"Unconverted original status selector.");
+            if(((arguments.AttackFlags&~0x4480)!=0 && arguments.AttackFlags is not (0x0101 or 0x8101)) || arguments.Group is < 0 or > 255 || arguments.Mask is < 0 or > 0xffff)return new(false,"Unconverted original status selector.");
             ClearDamage(battle);
             bool applied=ApplyStatusSelector(world,battle,target,arguments.Accuracy,arguments.Group,arguments.Mask);
-            bool fixedDuration=(arguments.AttackFlags&0x4000)!=0;
-            var duration=executor.ExecuteChild(world,new CombatCommand(CombatOperation.StatusDuration,attacker,target,Group:arguments.Group,Mask:arguments.Mask,Duration:fixedDuration?5:arguments.Power&255,ModifierTarget:target));
+            // The rebalanced kind 2 (800959b0) takes flags 480h for the fixed duration, read from +12h.
+            bool rebalancedStatus=battle.Program.FootEffectsRebalanced;
+            bool fixedDuration=(arguments.AttackFlags&(rebalancedStatus?0x480:0x4000))!=0;
+            var duration=executor.ExecuteChild(world,new CombatCommand(CombatOperation.StatusDuration,attacker,target,Group:arguments.Group,Mask:arguments.Mask,Duration:fixedDuration?(rebalancedStatus?arguments.Duration&255:5):arguments.Power&255,ModifierTarget:target));
             if(!duration.Succeeded)return duration;
             if(!fixedDuration && !applied)battle.Damage[target.Slot].Type=6;
             return CommandResult.Success;
@@ -1138,6 +1141,7 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
             if (!Offence(battle, arguments, attacker, target, out int offence, out var offenceError)) return new(false, offenceError!);
             int defence = Defence(battle, arguments, target);
             bool rebalanced = battle.Program.FootPhysicalRebalanced;
+            if (!rebalanced && (arguments.AttackFlags & 8) != 0) return new(false, "Retail on-foot record flag 8 has no verified damage step.");
             // The rebalanced routine (80094f98..800953c0) raises the target's defence a tenth by bit 200h and lowers it a tenth
             // by 100h (retail 1 and 2), and also quarters by the target's +80h bit 4000h / the attacker's 8000h.
             if ((aPower & 8) != 0) offence = unchecked((ushort)(offence + offence / 5));
@@ -1163,7 +1167,7 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
                 twenty = (a.Status8e & 1) != 0 || (arguments.AttackFlags & 8) != 0;
                 if ((a.Status8e & 1) == 0 && (arguments.AttackFlags & 8) != 0) defence = 0;
             }
-            ElementModifier(arguments, attacker, target, ref offence, ref defence, ref hit);
+            ElementModifier(battle, arguments, attacker, target, ref offence, ref defence, ref hit);
             int power = twenty ? 20 : arguments.Power, scale = arguments.PowerMode < 2 ? power : 20;
             // Rebalanced 800953c8..80095430: offence * 4 less a quarter of the offence plus the power, less defence * 3, for
             // ether records as well (800953e8 jumps into its own delay slot and falls into the physical factors); the
@@ -1260,12 +1264,45 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
             // On-foot driver 80094510..80094560: while the recipient's result is still 0, record flag 800h runs
             // 80095b44, the attacker's weapon status selector (80097964: accuracy +02, group +03, mask +00 of its
             // entity), and on success 800995a0 with the record's group/mask and duration 5.
-            if ((arguments.AttackFlags & 0x800) != 0 && packet.Type == 0 && ApplyStatusSelector(world, battle, target, a.WeaponTrait2, a.WeaponTrait3, a.WeaponTrait0))
+            int effects = arguments.AttackFlags; bool rebalanced = battle.Program.FootEffectsRebalanced;
+            if (packet.Type != 0 || (effects & 0x4884) == 0) return CommandResult.Success;
+            if ((effects & 0x800) != 0)
             {
-                var duration = executor.ExecuteChild(world, new CombatCommand(CombatOperation.StatusDuration, attacker, target, Group: arguments.Group, Mask: arguments.Mask, Duration: 5, ModifierTarget: target));
-                if (!duration.Succeeded) return duration;
+                if (ApplyStatusSelector(world, battle, target, a.WeaponTrait2, a.WeaponTrait3, a.WeaponTrait0))
+                {
+                    var duration = executor.ExecuteChild(world, new CombatCommand(CombatOperation.StatusDuration, attacker, target, Group: arguments.Group, Mask: arguments.Mask, Duration: 5, ModifierTarget: target));
+                    if (!duration.Succeeded) return duration;
+                }
+                // Retail runs one step: 800h, else 4000h, else 4 (80094550..80094588).
+                if (!rebalanced) return CommandResult.Success;
             }
-            return CommandResult.Success;
+            // Rebalanced 80094560: after the weapon status, a hit that is part of a Combo skips the record's own steps
+            // ("Deathblow effects cannot be used in Combo"). The patch tests bit 4 of 801ffc8dh, a byte below every caller's
+            // stack frame (the main loop restarts the stack at 80200000h before the battle), so the value it reads is left
+            // over from earlier calls; the battle's Combo flag (800c4928) stands in for the intent the patch states.
+            if (rebalanced && battle.Combo) return CommandResult.Success;
+            if ((effects & 0x4000) != 0) return RecordStatus(world, battle, executor, arguments, attacker, target, target, rebalanced);
+            if ((effects & 4) != 0)
+            {
+                // 800958d8: a roll at or below accuracy +1ch, for group 6eh, clears the recipient's +84h..+8eh words the mask
+                // bits 8000h..400h name and posts notice 3ah. The rebalanced routine (80095940..8009599c) loads the calculation
+                // block pointer only on the 400h path; otherwise its notice store lands at 800c5fc7h, outside the battle state.
+                uint draw = world.NextSeed();
+                if ((arguments.Accuracy & 255) < (int)((draw >> 16) & 32767) % 100 || (arguments.Group & 255) != 0x6e) return CommandResult.Success;
+                int clear = arguments.Mask;
+                if ((clear & 0x8000) != 0) t.Status84 = 0;
+                if ((clear & 0x4000) != 0) t.Status86 = 0;
+                if ((clear & 0x2000) != 0) t.Status88 = 0;
+                if ((clear & 0x1000) != 0) t.Status8a = 0;
+                if ((clear & 0x800) != 0) t.Status8c = 0;
+                if ((clear & 0x400) != 0) t.Status8e = 0;
+                if (!rebalanced || (clear & 0x400) != 0) battle.ConditionMessage = 0x3a;
+                return CommandResult.Success;
+            }
+            if (!rebalanced) return new(false, "Retail on-foot record flag 80h has no verified post-hit step.");
+            // Rebalanced 80095cb4: flag 80h runs the record's status step with the attacker as the entity (800c3e34) while the
+            // recipient slot (800c3e50) stays the target's: the timer and the miss type are the target's.
+            return RecordStatus(world, battle, executor, arguments, attacker, target, attacker, rebalanced);
         }
         if (arguments.Operation != CombatOperation.ApplyDamage) return new(false, "Unsupported combat operation.");
         int resultMask = 0;
@@ -1398,6 +1435,19 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
     }
 
     /// <summary>Retail 80097964: roll and apply one status selector to the calculation target (on foot only).</summary>
+    /// <summary>The record's status step on foot: retail 80095a78 with flag 4000h (duration 5); rebalanced 800959b0 (flags 480h
+    /// the duration +12h, else the power +11h and a miss, type 6, when the selector did not apply).</summary>
+    CommandResult RecordStatus(XenoWorld world,BattleState battle,CommandExecutor<XenoWorld,CombatCommand> executor,in CombatCommand arguments,BattleParticipant attacker,BattleParticipant target,BattleParticipant entity,bool rebalanced)
+    {
+        bool applied=ApplyStatusSelector(world,battle,entity,arguments.Accuracy,arguments.Group,arguments.Mask);
+        bool fixedDuration=!rebalanced || (arguments.AttackFlags&0x480)!=0;
+        int duration=!rebalanced?5:fixedDuration?arguments.Duration&255:arguments.Power&255;
+        var stored=executor.ExecuteChild(world,new CombatCommand(CombatOperation.StatusDuration,attacker,target,Group:arguments.Group,Mask:arguments.Mask,Duration:duration,ModifierTarget:entity));
+        if(!stored.Succeeded)return stored;
+        if(!fixedDuration && !applied)battle.Damage[target.Slot].Type=6;
+        return CommandResult.Success;
+    }
+
     static bool ApplyStatusSelector(XenoWorld world,BattleState battle,BattleParticipant target,int accuracy,int group,int mask)
     {
         if(target.Mounted)return false;
@@ -1496,12 +1546,20 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
     };
 
     /// <summary>Source timer slot of 800995a0 (0 = stop ticks, n = status_timers[n-1]), or -1 when the status keeps none.</summary>
+    /// The rebalanced routine (8009962c..80099794) keeps no timer for group 2 mask 800h (Def Up) or group 5 mask 4000h, and
+    /// maps group 9 by nibble: any of 0f00h to slot 13, else any of f000h to slot 12.
+    static int StatusTimerIndex(Xeno.Disc.BattleProgramVariants program,int group,int mask) => !program.StatusTimersRebalanced ? StatusTimerIndex(group, mask) : (group, mask) switch
+    {
+        (2,0x800) or (5,0x4000) => -1,
+        (9,_) => (mask & 0xf00) != 0 ? 13 : (mask & 0xf000) != 0 ? 12 : -1,
+        _ => StatusTimerIndex(group, mask),
+    };
     static int StatusTimerIndex(int group,int mask) => (group, mask) switch { (0,0x2000) => 0, (0,0x1000) => 1, (2,0x1000) => 2, (2,0x800) => 3, (5,0x8000) => 4, (5,0x4000) => 5, (7,0x8000) => 9, (7,0x4000) => 10, (7,0x1000) => 11, (9,0x1000 or 0x2000 or 0x4000 or 0x8000) => 12, (9,0x100 or 0x200 or 0x400 or 0x800) => 13, _ => -1 };
 
     /// <summary>Retail 800995a0, including low-byte truncation between modifiers.</summary>
-    static void SetStatusDuration(BattleParticipant caster,BattleParticipant recipient,BattleParticipant? modifier,int group,int mask,int duration)
+    static void SetStatusDuration(Xeno.Disc.BattleProgramVariants program,BattleParticipant caster,BattleParticipant recipient,BattleParticipant? modifier,int group,int mask,int duration)
     {
-        int index=StatusTimerIndex(group,mask);if(index<0)return;
+        int index=StatusTimerIndex(program,group,mask);if(index<0)return;
         if ((caster.Character.Status8a & 0x2000) != 0) duration = duration * 2 & 255;
         if (group is 5 or 7 or 9)
         {
