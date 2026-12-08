@@ -1138,7 +1138,7 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
                     }
                 }
             }
-            if (!Offence(battle, arguments, attacker, target, out int offence, out var offenceError)) return new(false, offenceError!);
+            if (!Offence(world, battle, arguments, attacker, target, out int offence, out var offenceError)) return new(false, offenceError!);
             int defence = Defence(battle, arguments, target);
             bool rebalanced = battle.Program.FootPhysicalRebalanced;
             if (!rebalanced && (arguments.AttackFlags & 8) != 0) return new(false, "Retail on-foot record flag 8 has no verified damage step.");
@@ -1500,7 +1500,8 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
             case 7:t.Status88|=mask;break;
             case 9:t.Status8c|=mask;break;
         }
-        int message=StatusMessage(group,mask);
+        // The rebalanced switch (8009b684..8009b9d4) adds group 0 mask 40h (notice 28h) and gives group 2 mask 800h notice 0dh.
+        int message=battle.Program.StatusNoticesRebalanced && (group,mask) is (0,0x40) ? 0x28 : battle.Program.StatusNoticesRebalanced && (group,mask) is (2,0x800) ? 0xd : StatusMessage(group,mask);
         if(message!=0)battle.ConditionMessage=message;
         return true;
     }

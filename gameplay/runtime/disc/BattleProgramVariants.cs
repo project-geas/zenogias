@@ -60,6 +60,18 @@ public sealed record BattleProgramVariants
     /// then, outside a Combo, flag 4000h / 4 / 80h; kind 2 at 800959b0 (flags 480h, duration +12h), kind 5 moved.</summary>
     public bool FootEffectsRebalanced { get; init; }
 
+    /// <summary>8009b46c..8009b680 (command loadout 7's danger and critical boost): rebalanced chances 25 / 100.</summary>
+    public bool DangerCriticalRebalanced { get; init; }
+
+    /// <summary>8009b684..8009bac4 with its jump table 80070478: the condition notice of a status (rebalanced: 0/40h, 2/800h).</summary>
+    public bool StatusNoticesRebalanced { get; init; }
+
+    /// <summary>8009c610..8009c638 (8009c4b4): the Hyper gauge gain of a Gear attack record (rebalanced: index * 2).</summary>
+    public bool HyperGaugeRebalanced { get; init; }
+
+    /// <summary>80098a88 (battle start 8009892c): Weltall's +74h power attribute before progress bbh (rebalanced: 16, not 10).</summary>
+    public bool WeltallPowerRebalanced { get; init; }
+
     public static BattleProgramVariants Read(BattleOverlayTables overlay)
     {
         if (overlay.IsJapanese) return Retail;
@@ -99,6 +111,18 @@ public sealed record BattleProgramVariants
             FootEffectsRebalanced = Site(overlay, [],
                 new("ff113dd50a5a199dbac90d49a1994bddca7b2af863e76ba433b271feb58523cd", 0x8009452c, 0x80094590, 0x800958d8, 0x80095c2c, 0x800c3494, 0x800c34b0),
                 new("d622c7e4b5d38d7a0e9e601cc9ab909340cbac8f5cccb7a4fd340a19fdb1f8d4", 0x8009452c, 0x80094590, 0x800958d8, 0x80095c2c, 0x80095cb4, 0x80095cdc, 0x800c3494, 0x800c34b0)) == 1,
+            DangerCriticalRebalanced = Site(overlay, [],
+                new("55be53bca6f74a9fb713cd7f7be26b5eb7014062a8010060d812a3e142df8a0a", 0x8009b46c, 0x8009b680),
+                new("983bce3c16d3bb85cff399470cdf587af49dc172cba2ddfc1dfc3b40044c9174", 0x8009b46c, 0x8009b680)) == 1,
+            StatusNoticesRebalanced = Site(overlay, [],
+                new("702665f18f899c51a9fd07559e7da466f143aaa086a43727f4f251ea768a0662", 0x8009b684, 0x8009bac4, 0x80070478, 0x800704a0),
+                new("312273ebc8deecbcf5b5645aca5e7baedf606fc5010c3cd12afc02cb72939041", 0x8009b684, 0x8009bac4, 0x80070478, 0x800704a0)) == 1,
+            HyperGaugeRebalanced = Site(overlay, [],
+                new("b0feea01a12c9e79c8efb81695b633de3c8e2fd3ae1112dc2c6af7ba86825ade", 0x8009c610, 0x8009c638),
+                new("951790a5d4a9c3dade952480e23ac00ff6077446190749decd357d9eca11ca39", 0x8009c610, 0x8009c638)) == 1,
+            WeltallPowerRebalanced = Site(overlay, [],
+                new("44389d84c934caf834bfdf4a87705386e7c7d6888f75f63f23996265e9616be4", 0x80098a88, 0x80098a8c),
+                new("6d0591bc8703c941d2ec6ca8fa68f459a9cb415ea7f22a6f4ca34ace6deb1d16", 0x80098a88, 0x80098a8c)) == 1,
         };
     }
 
