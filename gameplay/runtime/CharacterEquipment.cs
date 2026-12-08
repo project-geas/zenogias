@@ -16,8 +16,11 @@ public sealed class CharacterEquipmentCatalog
 {
     public CharacterWeapon[] Weapons { get; }
     public CharacterAccessory[] Accessories { get; }
-    public CharacterEquipmentCatalog(JsonElement weapons,JsonElement accessories)
+    /// <summary>The menu program's routines the disc holds.</summary>
+    public Xeno.Disc.MenuProgramVariants Program { get; }
+    public CharacterEquipmentCatalog(JsonElement weapons,JsonElement accessories,Xeno.Disc.MenuProgramVariants? program=null)
     {
+        Program=program??Xeno.Disc.MenuProgramVariants.Retail;
         Weapons=new CharacterWeapon[weapons.GetArrayLength()];Accessories=new CharacterAccessory[accessories.GetArrayLength()];
         if(Weapons.Length!=100 || Accessories.Length!=200)throw new ArgumentException("The original character equipment tables hold 100 weapons and 200 accessories.");
         int index=0;
@@ -78,13 +81,15 @@ public sealed class CharacterEquipmentCatalog
         if(member.WeaponTrait3==100)member.Status8e|=member.WeaponTrait0;
     }
 
-    /// <summary>801e3a80: the displayed values; never written back. Agility above 20 shows 16, as the original does.</summary>
-    public static CharacterDisplayStats Display(CharacterState member)
+    /// <summary>801e3a80: the displayed values; never written back. Agility above 20 shows 16, as the original does (20 on a
+    /// disc whose program caps it there, 801e3c18).</summary>
+    public static CharacterDisplayStats Display(CharacterState member,Xeno.Disc.MenuProgramVariants? program=null)
     {
+        int shownAgility=program is { StatusAgilityTwenty:true }?20:16;
         int attack=member.CommandLoadout==4?(member.PowerTrait0+member.PowerTrait3)*6/10:member.Attack+member.AttackBonus+member.PowerTrait0;
         int agility=member.Agility+member.AgilityBonus;
         return new(Math.Min(attack,250),Math.Min(member.Hit+member.HitBonus,99),Math.Min(member.Defence+member.DefenceBonus+member.Armour,250),Math.Min(member.Evade+member.EvadeBonus,99),
-            Math.Min(member.Ether+member.EtherBonus,250),Math.Min(member.EtherDefence+member.EtherDefenceBonus,250),agility>20?16:agility);
+            Math.Min(member.Ether+member.EtherBonus,250),Math.Min(member.EtherDefence+member.EtherDefenceBonus,250),agility>20?shownAgility:agility);
     }
 
     /// <summary>801d78b8: the body weight as (whole, tenth), in pounds (retail) or kilograms when the menu overlay's conversion is patched out.</summary>

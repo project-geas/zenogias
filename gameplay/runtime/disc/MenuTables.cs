@@ -265,7 +265,8 @@ public sealed class MenuTables
                     case "Armour": row["Price"] = H(4); row["Defence"] = H(8); row["EtherDefence"] = H(10); break;
                     case "Accessories":
                         row["Price"] = H(4); row["Weight"] = H(6); row["Defence"] = B(13); row["EtherDefence"] = B(14); row["Fire"] = B(16); row["Water"] = B(17); row["Wind"] = B(18); row["Earth"] = B(19); row["Power"] = B(20);
-                        row["Effect"] = B(21); row["EffectValue"] = H(22); row["Accuracy"] = B(24); row["Duration"] = B(26); row["EtherAmp"] = B(27); row["Group"] = H(8); break;
+                        row["Effect"] = B(21); row["EffectValue"] = H(22); row["Accuracy"] = B(24); row["Duration"] = B(26); row["EtherAmp"] = B(27); row["Group"] = H(8);
+                        row["DefenceWord"] = H(12); row["EtherDefenceWord"] = H(14); break;
                     default: row["Price"] = H(8); row["Compatibility"] = W(4); row["PowerTrait"] = B(14); row["Accuracy"] = B(16); row["StatusChance"] = B(17); row["StatusMask"] = H(18); row["Class"] = B(15); break;
                 }
                 rows.Add(row);
@@ -358,6 +359,20 @@ public sealed class MenuTables
             if (names[index].Length == 0) throw new InvalidDataException("The source edits an unnamed slot.");
             entries.Add(new JsonObject { ["Index"] = index, ["Slots"] = new JsonArray(slots.Select(s => (JsonNode)JsonValue.Create(s)).ToArray()), ["MaxLength"] = index < 11 ? 9 : 10, ["Default"] = names[index] });
         }
-        return JsonSerializer.SerializeToElement(new JsonObject { ["Names"] = Strings(names), ["Entries"] = entries });
+        return JsonSerializer.SerializeToElement(new JsonObject { ["Names"] = Strings(names), ["Entries"] = entries, ["Trailing"] = NameEntryTrailing().ToString() });
+    }
+
+    /// <summary>
+    /// 801cbbc8 (program 2600): the entered name ends after its last character that is not the code the exit loads into $t1
+    /// (<c>addiu $t2,$sp,40h; ori $t1,$zero,code</c>). Retail US keeps the Japanese blank 4fh, which the US font draws as "s",
+    /// so trailing "s" letters are dropped and typed blanks kept; Perfect Works Build loads the US blank 10h.
+    /// </summary>
+    private char NameEntryTrailing()
+    {
+        var program = _disc.DirectoryFile(XenoDisc.KernelDirectory, 6);
+        for (int at = 0; at + 8 <= program.Length; at += 4)
+            if (U32(program, at) == 0x27aa0040 && (U32(program, at + 4) & 0xffff0000) == 0x34090000)
+                return XenoText.Character((int)(U32(program, at + 4) & 0xffff))[0];
+        throw new InvalidDataException("The name-entry program's exit (801cbbc8) does not load its trailing code.");
     }
 }

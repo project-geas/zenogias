@@ -140,8 +140,11 @@ public sealed class NameEntryState
     public bool IsOpen => Receipt.HasValue;
     public int Length { get; private set; }
     public ReadOnlySpan<char> Text => _text.AsSpan(0,Length);
+    /// <summary>The character the exit strips from the end of the name (801cbbc8; see <c>MenuTables.NameEntryTrailing</c>).</summary>
+    public char Trailing { get; }
     public NameEntryState(JsonElement source)
     {
+        Trailing=source.GetProperty("Trailing").GetString() is [var trailing]?trailing:throw new ArgumentException("The name entry names one trailing character.");
         _installed=source.GetProperty("Names").Deserialize<string[]>()!;
         if(_installed.Length!=NameTable.Slots)throw new ArgumentException("The original name table has 31 slots.");
         _targets=source.GetProperty("Entries").Deserialize<NameEntryTarget[]>()!;
@@ -183,12 +186,14 @@ public sealed class NameEntryState
         if(!IsOpen)return NameEntryResult.None;
         Length=Target.Default.Length;Target.Default.CopyTo(0,_text,0,Length);return NameEntryResult.Typed;
     }
-    /// <summary>801cbbc8: trailing blanks are dropped and every slot the target lists receives the name.</summary>
+    /// <summary>801cb92c refuses a name whose first cell is blank; 801cbbc8 drops the trailing <see cref="Trailing"/>
+    /// characters and every slot the target lists receives the name.</summary>
     public NameEntryResult Enter()
     {
         if(!IsOpen || Campaign==null)return NameEntryResult.None;
-        int length=Length;while(length>0 && _text[length-1]==' ')length--;
-        if(length==0 || _text[0]==' ')return NameEntryResult.Empty;
+        if(Length==0 || _text[0]==' ')return NameEntryResult.Empty;
+        // The last kept index starts at 0, so the first character always stays.
+        int length=Length;while(length>1 && _text[length-1]==Trailing)length--;
         string name=new(_text,0,length);
         foreach(int slot in Target.Slots)Campaign.Names.Enter(slot,name);
         Length=length;return NameEntryResult.Entered;

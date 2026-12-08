@@ -20,9 +20,9 @@ public sealed class GearMenuCatalog
     public string[] Labels { get; }
     /// <summary>Menu texts 0x78 / 0x79, the last option's name on foot and mounted.</summary>
     public string[] Boarding { get; }
-    public GearMenuCatalog(JsonElement equipment,JsonElement ethers,JsonElement rows,JsonElement labels,JsonElement boarding)
+    public GearMenuCatalog(JsonElement equipment,JsonElement ethers,JsonElement rows,JsonElement labels,JsonElement boarding,Xeno.Disc.MenuProgramVariants? program=null)
     {
-        Equipment=new(equipment);Labels=labels.Deserialize<string[]>()!;Boarding=boarding.Deserialize<string[]>()!;
+        Equipment=new(equipment,program);Labels=labels.Deserialize<string[]>()!;Boarding=boarding.Deserialize<string[]>()!;
         if(Labels.Length!=Options || Boarding.Length!=2)throw new ArgumentException("The original Gear entry has four options and two boarding texts.");
         Ethers=new GearAbility[ethers.GetArrayLength()][];Rows=new GearAbility[rows.GetArrayLength()][];
         if(Ethers.Length!=Blocks || Rows.Length!=Blocks)throw new ArgumentException("The original Gear blocks define lists for Gears 0..16.");

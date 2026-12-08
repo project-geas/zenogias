@@ -109,7 +109,7 @@ internal static class PerfectWorksContracts
             foreach (string? error in catalogs.GearMerchantErrors) if (error != null) Console.WriteLine($"  disc {number}: {error}");
             _ = MenuProgram.Load(disc); _ = WorldMapProgram.Load(disc);
             var program = BattleProgramVariants.Read(new BattleOverlayTables(disc));
-            Console.WriteLine($"  disc {number}: menu, {catalogs.Merchants.Length} merchants, {catalogs.GearMerchants.Length} Gear merchants; battle program {program}");
+            Console.WriteLine($"  disc {number}: menu, {catalogs.Merchants.Length} merchants, {catalogs.GearMerchants.Length} Gear merchants; battle program {program}; menu program {catalogs.MainMenu.Program}");
         }
         Console.WriteLine("PERFECT_WORKS_INSTALLED_CHECK_PASS");
     }

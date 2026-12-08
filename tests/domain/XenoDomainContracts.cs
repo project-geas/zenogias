@@ -60,6 +60,7 @@ internal static class XenoDomainContracts
         FootDamageComparisonContracts.Run();
         GearComponentEtherContracts.Run();
         EtherRecordContracts.Run();
+        PerfectWorksMenuContracts.Run();
         GearEtherRepairContracts.Run();
         LoadoutSevenGearContracts.Run();
         KernelTaskCountContracts.Run();

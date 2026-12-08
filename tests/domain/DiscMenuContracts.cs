@@ -37,6 +37,10 @@ internal static class DiscMenuContracts
         if (world.Gold != gold - stock.Price || world.Inventory.Quantity(stock.Item) != owned + 1) throw new Exception($"The purchase of {stock.Item} at {stock.Price} did not reach the campaign (gold {gold}->{world.Gold}).");
         if (!shop.Cancel(receipt)) throw new Exception("The merchant did not close.");
 
+        // 801cbbc8: the retail US program strips the Japanese blank 4fh, which the US font draws as "s"; Perfect Works Build
+        // strips the US blank.
+        char trailing = catalogs.MainMenu.Program == MenuProgramVariants.Retail ? 's' : ' ';
+        if (!disc.IsJapanese && field.NameEntry.Trailing != trailing) throw new Exception($"The name entry strips '{field.NameEntry.Trailing}', not '{trailing}'.");
         if (!field.NameEntry.Installed(0) || field.NameEntry.Name(world, 0) != catalogs.MainMenu.Names[0]) throw new Exception("Name slot 0 is not the kernel's.");
         if (field.GearShop.Merchants.Length + catalogs.GearMerchantErrors.Count(e => e != null) != MenuTables.GearMerchants) throw new Exception("The Gear merchants are incomplete.");
 

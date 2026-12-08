@@ -157,7 +157,7 @@ public sealed class PortableMainMenu : IDisposable
                 if (_equip.Open(State, State.Member)) { if (_equip.Settling) _equip.Frame(EquipScreenState.NoInput); _sub = SubScreen.Equip; _fromStatus = false; }
                 break;
             case MainMenuEntry.Items:
-                _items = new ItemsScreenState(Catalog.Items);
+                _items = new ItemsScreenState(Catalog.Items, Catalog.Program);
                 if (_items.Open(State)) { _sub = SubScreen.Items; _fromStatus = false; }
                 break;
             case MainMenuEntry.Abilities:

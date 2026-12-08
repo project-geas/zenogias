@@ -7,7 +7,9 @@ namespace Xeno;
 public readonly record struct GearFrame(string Name,string Description,uint Flags,int Price,uint MaxHp,int Weight,int Agility,int Attribute9d,int Attribute9e,int Attribute9f);
 public readonly record struct GearEngine(string Name,string Description,uint Flags,int Price,int MaxFuel,int Output,int Scale,int Response);
 public readonly record struct GearArmour(string Name,string Description,uint Flags,int Price,int Defence,int EtherDefence);
-public readonly record struct GearAccessory(string Name,string Description,uint Flags,int Price,int Weight,int Defence,int EtherDefence,int Fire,int Water,int Wind,int Earth,int Power,int Effect,int EffectValue,int Accuracy,int Duration,int EtherAmp=0,int Group=0);
+/// <summary>A Gear accessory row (28 bytes). <c>Defence</c> / <c>EtherDefence</c> are the bytes +0dh / +0eh retail reads;
+/// <c>DefenceWord</c> / <c>EtherDefenceWord</c> the halfwords +0ch / +0eh the Perfect Works main menu reads.</summary>
+public readonly record struct GearAccessory(string Name,string Description,uint Flags,int Price,int Weight,int Defence,int EtherDefence,int Fire,int Water,int Wind,int Earth,int Power,int Effect,int EffectValue,int Accuracy,int Duration,int EtherAmp=0,int Group=0,int DefenceWord=0,int EtherDefenceWord=0);
 public readonly record struct GearWeapon(string Name,string Description,uint Flags,int Price,uint Compatibility,int PowerTrait,int Accuracy,int StatusChance,int StatusMask,int Class=0);
 public readonly record struct GearEquipmentDefault(int Frame,int Engine,int PrimaryWeapon,int SecondaryWeapon,int TertiaryWeapon,int Armour,int[] Accessories,int Weapon,int WeightCapacity,int SecondGun=0,int Attribute74=0);
 
@@ -28,8 +30,11 @@ public sealed partial class GearEquipmentCatalog
     public ReadOnlySpan<GearEquipmentDefault> Defaults => _defaults;
     private readonly string[] _pilotNames;
     public string PilotName(int id) => _pilotNames[id];
-    public GearEquipmentCatalog(JsonElement source)
+    /// <summary>The menu programs' routines the disc holds.</summary>
+    public Xeno.Disc.MenuProgramVariants Program { get; }
+    public GearEquipmentCatalog(JsonElement source,Xeno.Disc.MenuProgramVariants? program=null)
     {
+        Program=program??Xeno.Disc.MenuProgramVariants.Retail;
         if(source.GetProperty("Schema").GetInt32()!=1)throw new ArgumentException("Unsupported Gear equipment schema.");
         _frames=source.GetProperty("Frames").Deserialize<GearFrame[]>()!;
         _engines=source.GetProperty("Engines").Deserialize<GearEngine[]>()!;
@@ -69,21 +74,26 @@ public sealed partial class GearEquipmentCatalog
         var engine=Engines[gear.EngineId];gear.MaxFuel=engine.MaxFuel;gear.EngineOutput=engine.Output;gear.EngineScale=engine.Scale;
         gear.EngineResponse=gear.PowerScale=engine.Response;gear.Fuel=Math.Min(gear.Fuel,gear.MaxFuel);
         var armour=Armour[gear.ArmourId];gear.Armour=armour.Defence;gear.EtherDefence=armour.EtherDefence;
-        ApplyAccessories(gear,pilot,abilitiesMask:0xdb7f,includeEtherAmp:false,clearCommandOnlyIfHeld:false);
+        ApplyAccessories(gear,pilot,abilitiesMask:0xdb7f,includeEtherAmp:false,clearCommandOnlyIfHeld:false,menu:false);
         ApplyWeapons(gear);
     }
 
-    private void ApplyAccessories(GearState gear,CharacterState pilot,int abilitiesMask,bool includeEtherAmp,bool clearCommandOnlyIfHeld)
+    /// <param name="menu">The main menu's routine (801e433c) rather than the Gear merchant's (801d6334).</param>
+    private void ApplyAccessories(GearState gear,CharacterState pilot,int abilitiesMask,bool includeEtherAmp,bool clearCommandOnlyIfHeld,bool menu)
     {
+        bool halfwords=menu && Program.GearPartHalfwords,pilotParts=menu && Program.PilotAbilityParts;
         gear.ArmourBonus=gear.EtherDefenceBonus=gear.AccessoryWeight=gear.AbilityFlags=0;
         gear.AccuracyBonus=gear.PowerBonus=gear.Attribute4e=gear.SpecialOptions=0;
         gear.AilmentMask=gear.ElementFire=gear.ElementWater=gear.ElementWind=gear.ElementEarth=0;
-        gear.Attribute54=gear.Attribute55=gear.Attribute56=gear.Attribute57=gear.Status7e=gear.Status82=0;
+        // The patched merchant leaves +54h (801d6428), so a part preview keeps the amplifier the main menu summed.
+        if(menu || !Program.ShopKeepsEtherAmp)gear.Attribute54=0;
+        gear.Attribute55=gear.Attribute56=gear.Attribute57=gear.Status7e=gear.Status82=0;
         Array.Clear(gear.StatusDurations);gear.Status86&=0xf000;pilot.Abilities2&=abilitiesMask;
         foreach(int id in gear.Accessories)
         {
             var part=Accessories[id];
-            gear.ArmourBonus=unchecked((ushort)(gear.ArmourBonus+part.Defence));gear.EtherDefenceBonus=unchecked((ushort)(gear.EtherDefenceBonus+part.EtherDefence));
+            gear.ArmourBonus=unchecked((ushort)(gear.ArmourBonus+(halfwords?part.DefenceWord:part.Defence)));
+            gear.EtherDefenceBonus=unchecked((ushort)(gear.EtherDefenceBonus+(halfwords?part.EtherDefenceWord:part.EtherDefence)));
             gear.AccessoryWeight=unchecked((ushort)(gear.AccessoryWeight+part.Weight));gear.AccuracyBonus=unchecked((byte)(gear.AccuracyBonus+part.Accuracy));gear.PowerBonus=unchecked((byte)(gear.PowerBonus+part.Power));
             if(includeEtherAmp)gear.Attribute54=unchecked((byte)(gear.Attribute54+part.EtherAmp));
             gear.ElementFire=unchecked((byte)(gear.ElementFire+part.Fire));gear.ElementWater=unchecked((byte)(gear.ElementWater+part.Water));
@@ -98,6 +108,13 @@ public sealed partial class GearEquipmentCatalog
                     for(int status=0;status<16;status++)if((part.EffectValue&(0x8000>>status))!=0)gear.StatusDurations[status]=unchecked((byte)(gear.StatusDurations[status]+part.Duration));
                     break;
                 case 5:gear.SpecialOptions=unchecked((byte)(gear.SpecialOptions+(byte)part.EffectValue));break;
+                case 6 or 7 or 8 when pilotParts:
+                    // 801e4604: the part's byte +17h selects the pairs; the routine then runs effect 9's words.
+                    int select=part.EffectValue>>8&0xff;
+                    if((select&1)!=0 && (pilot.Abilities2&0x1800)==0x1800)pilot.Abilities2|=0x400;
+                    if((select&2)!=0 && (pilot.Abilities2&0x300)==0x300)pilot.Abilities2|=0x80;
+                    if((select&4)!=0 && (pilot.Abilities2&0x60)==0x60)pilot.Abilities2|=0x10;
+                    goto case 9;
                 case 6:if((pilot.Abilities2&0x1800)==0x1800)pilot.Abilities2|=0x400;break;
                 case 7:if((pilot.Abilities2&0x300)==0x300)pilot.Abilities2|=0x80;break;
                 case 8:if((pilot.Abilities2&0x60)==0x60)pilot.Abilities2|=0x10;break;

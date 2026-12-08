@@ -44,7 +44,7 @@ public sealed class StatusScreenState
     private void Show()
     {
         if(_shown==Member)return;
-        _equipment.Recalculate(Character);Shown=CharacterEquipmentCatalog.Display(Character);_shown=Member;Recalculations++;
+        _equipment.Recalculate(Character);Shown=CharacterEquipmentCatalog.Display(Character,_equipment.Program);_shown=Member;Recalculations++;
     }
     /// <summary>801d9704 with its third argument clear: the next or previous listed slot, wrapping.</summary>
     private int Step(int slot,int direction) => MainMenuState.StepParty(_party,slot,direction);
