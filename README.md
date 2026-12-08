@@ -120,7 +120,9 @@ routine from the installed disc and run the patched version only when the disc h
 retail discs always run the retail rules, and words matching neither are refused. Every rewritten routine is ported:
 damage, offence, defence, element, status timers and notices, the cast roll, post-hit steps, Drives, Billy's
 ammunition element, Def Up, the booster, fuel, readiness and Charge, Hyper Mode, the danger critical, the Weltall
-scale, the camera skip, the Defend AP bank and the gauge colours.
+scale, the camera skip, the Defend AP bank and the gauge colours. The menu and Gear shop routines, the Battling
+rebalance and the battle event dialogue are ported the same way. One defect of the build's own scripts is open: field
+84's stale jumps (see the details).
 
 See [Perfect Works Build details](docs/BOOT_RUNTIME.md#perfect-works-build-discs) for exact addresses and verification.
 

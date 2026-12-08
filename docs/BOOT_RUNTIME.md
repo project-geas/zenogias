@@ -240,6 +240,35 @@ table entry. The patched attack records are data too; the one ether status recor
 record 23, status group `c0h`) runs as the program does, with no condition applied. Gear bank 20 holds no Gear's
 records (Gear records are 0..19).
 
+The other programs the build rewrites are detected the same way, per site, by `*Variants.Read`:
+
+| Program | Detector | Rewritten routines |
+| --- | --- | --- |
+| Menu `16/3`, Gear shop `16/8` | `MenuProgramVariants` | Drive caps per step, agility up to 20, Gear part defence halfwords, pilot ability parts (effects 6..8), the shop keeping the Ether amplifier |
+| Name entry `16/6` | `MenuProgram` trailing | strips a trailing space (retail strips `s`) |
+| Battling `1/11` | `BattlingProgram.Rebalanced` (65 ranges, one hash) | Gear HP and rule bytes `+1bh..+1fh`, speed factor, boost heat, stagger load and knock-down threshold, the melee mark, surface cooling, the projectile and volume hit rules, the computer's recovery, gauge and idle timers, the menu's Gear cycling |
+| Battle event overlay `32/-1` | `EventOverlayVariants` | dialogue width in text columns and the script's line count (`801e6ce8`) |
+| Boot executable | `ExecutableVariants` | the face-button swap at `80018d00` is detected; Xeno's pad word comes from named actions, so it is not applied |
+
+The Battling oracles (`tests/validate_battling_{match,fighter,opponent}.py`) run the disc's own program in Unicorn and
+replay through `runtime/battling` on either build. Battle event opcode `19h` (dialogue with the portrait in the
+operand), reached first by the build's event 27, is implemented for every program.
+
+The build's data needed three decoder changes: world maps 1, 4, 5 and 6 pad their metadata with up to 11 zero bytes;
+Gear stock is checked against the disc's own part tables (one more Gear weapon row); and three Gear event records
+(Gear 20 slot 21, Gear 18 slot 20, Gear 30 slot 21) name joints the machine reads past the file or past the skeleton,
+memory Xeno does not model: with no stated intent, they resolve to the bone's or the root's origin.
+
+`--pw-discs=<install or disc image>` decodes every field's dialogue, the menu VRAM, the battle overlay tables, all world-map
+packages, every Battling Gear, the result data, the HUD's technique lines and every battle sound bank, and prints each
+detector. It passes on the option builds (100% and 50% EXP, normal, fast and no-GFX text), the bug-fix build and both
+Story Mode builds. Story Mode's world map has an encounter count of 0: no timers, so no world-map battles.
+
+One defect of the build's own scripts is not handled: field 84 (the Gear dock of Bart's desert hideout). The build moves
+actor 1's code down 8 bytes but leaves actor 2's slots 4 and 5 jumping to the old `1a1h` and `1b4h`, now inside
+instructions. The machine then runs `e0` on actor 16 with an operand read outside the variable bank; Xeno stops the
+actor there. The same stale jumps in fields 75, 162, 618 and 713 land on instructions Xeno runs as the machine does.
+
 ## Japanese discs
 
 Original Japanese PlayStation disc images (`SLPS-01160` Disc 1 and `SLPS-01161` Disc 2) are supported alongside US
