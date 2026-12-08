@@ -196,7 +196,7 @@ member 43 and the Result program's `18/0`), appended Gear part rows and repeated
 disc holds them. `dotnet run --project tests/domain/XenoDomainContracts.csproj -c Release -- --pw-discs=<installed root>`
 builds every catalogue the game needs before its first frame from an installed (patched) disc pair.
 
-Battles on Perfect Works Build discs are partly supported. Its `0038` rewrites about 190 sites of the battle program.
+Battles on Perfect Works Build discs are supported. Its `0038` rewrites about 190 sites of the battle program.
 `BattleProgramVariants.Read` identifies each ported site by the SHA-256 of its words and the caves it jumps to (option
 words such as the damage caps zeroed), selects the retail, bug-fix or rebalanced routine, and refuses any other words.
 `XenoDomainContracts --pw-discs=<install>` prints the routines each installed disc holds.
@@ -214,14 +214,31 @@ words such as the damage caps zeroed), selects the retail, bug-fix or rebalanced
 | `8009962c` | Status timer slots |
 | `80096888` | Ether cast roll inverted |
 | `8009452c`, `800958d8..80095c2c`, `80095cb4`, `800c3494` | On-foot post-hit steps (flags `4000h`, 4, `80h`; kind 2 duration `+12h`) |
+| `8009b46c..8009b680` | Danger critical (Chu-Chu loadout 7): 25% chance, Bart Jr Doll 100% |
+| `8009b684..8009bac4` + `80070478` | Condition notices (group 0 mask `40h`, group 2 mask `800h`) |
+| `8009c610` | Hyper gauge gains twice the record |
+| `80098a88` | Battle-start Gear records: Weltall's (Gears 0 and 1) `+74h` is 16, not 10 |
+| `8007a854` | Enemy AI opcode 01 sets the camera skip (`800c2048`) from operand 4 |
+| `800acbd0`, `800adbf4` | Gear VM: `3f` clears the camera skip, `68` skips the camera when set |
+| `80081538` + `8009b3ac` | Defend banks AP on foot (bug-fix and rebalanced) |
+| `80075e4c` + `8009cc08` | Gauge colour reads the Gear's `+82h` |
+| `800830fc`, `8009a5f4`, `8009aeb4` + `8009cbc4`, `80071770` | Booster in Gear `+82h` bit `8000h`: command, lamp, fuel (generators, tank/50), readiness |
+| `8009a384` | Charge fuel factor 10 |
+| `80094390` + `8009b368` | Billy's records 4/5 take the equipped ammunition's element (bug-fix and rebalanced) |
+| `80097f5c..80098044` | Drives (record `+20h..+24h`) added to attack, defence, ether, ether defence, agility |
+| `8009abb0`, `8009ace8` | Def Up descriptors: command loadout 3's records 25, 26, 28..31 |
 
 Where the patch reads machine state the runtime has no model of, the rules follow the patch's stated intent and say so
 in place: the on-foot Combo test reads a stale stack byte (`801ffc8d`), so the battle's Combo flag stands in for it.
 
-Not yet ported: the new Drives (entity `+20h..+24h`, written by the patched menu programs), Billy's ammunition element
-(`80094390`, which also needs the retail record-element write), the booster, fuel and Hyper Mode routines
-(`8009a2d4`, `8009a9d8`, `8009c4bc`), the deathblow and critical calculation (`8009b46c`), the Weltall attack scale
-(`80098a88`), and the HUD, Gear VM and battle effect edits. Those sites still run the retail routine.
+The rebalanced Drives setup reaches the agility cap with a clobbered register (it reads low RAM); the cap is kept.
+
+The words of `0038` that no site hashes need no port: `8009b240..8009b368` is a compacted copy of the retail table
+setup with the same stores, `8009b3dc..8009b460` is padding and an unreferenced `j 8003800c`, the flash word
+`800c13c0` and the command-ring layouts `800c2460` / `800c2e8c` are read as data, and `800c34dc` is a relocated jump
+table entry. The patched attack records are data too; the one ether status record only these discs hold (Chu-Chu's
+record 23, status group `c0h`) runs as the program does, with no condition applied. Gear bank 20 holds no Gear's
+records (Gear records are 0..19).
 
 ## Japanese discs
 
