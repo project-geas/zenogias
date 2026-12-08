@@ -38,7 +38,9 @@ public sealed partial class GearEquipmentCatalog
         _weapons=source.GetProperty("Weapons").Deserialize<GearWeapon[]>()!;
         _pilotNames=source.GetProperty("PilotNames").Deserialize<string[]>()!;
         _defaults=source.GetProperty("Defaults").Deserialize<GearEquipmentDefault[]>()!;
-        if(Frames.Length!=180 || Engines.Length!=150 || Armour.Length!=150 || Accessories.Length!=150 || Weapons.Length!=100 || _defaults.Length!=20)throw new ArgumentException("Invalid original Gear equipment table capacities.");
+        // The programs index these tables by id and never read their length; a patch may append rows (Perfect Works Build
+        // ends the weapon table with a 101st).
+        if(Frames.Length<180 || Engines.Length<150 || Armour.Length<150 || Accessories.Length<150 || Weapons.Length<100 || _defaults.Length!=20)throw new ArgumentException("Truncated original Gear equipment tables.");
         GearKernelRecords.Register(Array.ConvertAll(_defaults,static row=>row.Attribute74),Array.ConvertAll(_defaults,static row=>row.SecondGun));
     }
 

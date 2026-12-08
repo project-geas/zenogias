@@ -13,6 +13,7 @@ internal static class XenoDomainContracts
     public static void Main(string[] args)
     {
         if(args.FirstOrDefault(a=>a.StartsWith("--pw-check=",StringComparison.Ordinal)) is {} pwSpec) { PerfectWorksContracts.RunDiscCheck(pwSpec[11..]); return; }
+        if(args.FirstOrDefault(a=>a.StartsWith("--pw-discs=",StringComparison.Ordinal)) is {} pwDiscs) { PerfectWorksContracts.RunInstalledCheck(pwDiscs[11..]); return; }
         if(args.FirstOrDefault(a=>a.StartsWith("--jp-check=",StringComparison.Ordinal)) is {} jpSpec) { JapaneseDiscContracts.RunDiscCheck(jpSpec[11..]); return; }
         if(args.FirstOrDefault(a=>a.StartsWith("--battle-driver-lifecycle=",StringComparison.Ordinal)) is {} driverImage) { KernelTaskCountContracts.RunDriver(driverImage[26..]); return; }
         if(args.FirstOrDefault(a=>a.StartsWith("--gear-tactics-policy=")) is {} tacticsImage) { GearPlayerPolicyContracts.RunTactics(tacticsImage[22..]); return; }

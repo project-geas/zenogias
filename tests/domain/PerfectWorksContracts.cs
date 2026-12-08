@@ -94,6 +94,25 @@ internal static class PerfectWorksContracts
     }
 
     /// <summary>Real-disc + real Perfect Works Build file integration check (--pw-check=disc1.bin|pw_repo_dir).</summary>
+    /// <summary>
+    /// A patched disc pair as the installer copies it (e.g. a Perfect Works Build xdelta applied to both discs): every catalogue
+    /// the game builds before its first frame (XenoApp.Start) must come up from the patched tables.
+    /// </summary>
+    public static void RunInstalledCheck(string root)
+    {
+        using var discs = XenoDiscSet.Open(root);
+        for (int number = 1; number <= XenoDiscSet.DiscCount; number++)
+        {
+            var disc = discs.Disc(number);
+            var catalogs = DiscMenuCatalogs.For(disc);
+            if (catalogs.Merchants.Length != MenuTables.Merchants || catalogs.CharacterNames.Length != 11) throw new InvalidOperationException($"Disc {number}: incomplete menu catalogues.");
+            foreach (string? error in catalogs.GearMerchantErrors) if (error != null) Console.WriteLine($"  disc {number}: {error}");
+            _ = MenuProgram.Load(disc); _ = WorldMapProgram.Load(disc); _ = new BattleOverlayTables(disc);
+            Console.WriteLine($"  disc {number}: menu, {catalogs.Merchants.Length} merchants, {catalogs.GearMerchants.Length} Gear merchants");
+        }
+        Console.WriteLine("PERFECT_WORKS_INSTALLED_CHECK_PASS");
+    }
+
     public static void RunDiscCheck(string spec)
     {
         string[] parts = spec.Split('|', 2);

@@ -29,7 +29,6 @@ public sealed class ShopCatalog
         {
             int item=entry.GetProperty("item").GetInt32();uint price=entry.GetProperty("price").GetUInt32();
             if ((uint)item>=768 || (item&255)==0 || price>65535) throw new ArgumentException("Invalid original shop stock record.");
-            for (int previous=0;previous<row;previous++) if (_stock[previous].Item==item) throw new ArgumentException("A merchant stock item occurs twice.");
             _stock[row++]=new(item,price);
         }
         foreach (var entry in source.GetProperty("sales").EnumerateArray())
@@ -101,7 +100,10 @@ public sealed class ShopState
         if (Receipt!=receipt) return false;Receipt=null;Campaign=null;Page=ShopPage.Closed;return true;
     }
     public int Owned(int row) => (uint)row<Catalog.Stock.Length?Campaign!.Inventory.Quantity(Catalog.Stock[row].Item):0;
-    public bool CanBuy(int row) => (uint)row<Catalog.Stock.Length && Owned(row)+Basket[row]<99 && (ulong)PurchaseTotal+Catalog.Stock[row].Price<=MoneyOwned;
+    public bool CanBuy(int row) => (uint)row<Catalog.Stock.Length && Owned(row)+InBasket(Catalog.Stock[row].Item)<99 && (ulong)PurchaseTotal+Catalog.Stock[row].Price<=MoneyOwned;
+    /// <summary>The basket's count of <paramref name="item"/> over every row that lists it (a patched merchant record may list an item twice).</summary>
+    private int InBasket(int item) { int sum=0;for (int row=0;row<Basket.Length;row++) if (Catalog.Stock[row].Item==item) sum+=Basket[row];return sum; }
+    private bool ListedEarlier(int row) { for (int previous=0;previous<row;previous++) if (Catalog.Stock[previous].Item==Catalog.Stock[row].Item && Basket[previous]>0) return true;return false; }
     public int SaleRemaining(int row)
     {
         if ((uint)row>=SaleCount) return 0;
@@ -192,8 +194,8 @@ public sealed class ShopState
             any=true;var stock=Catalog.Stock[row];int category=stock.Item>>8,item=stock.Item&255,owned=0;bool exists=false;
             if((uint)category>=inventory.Categories.Length)return Result=ShopResult.Unavailable;
             foreach (var slot in inventory.Categories[category]) if (slot.Item==item) { owned=slot.Quantity;exists=true;break; }
-            if (owned+quantity>99) return Result=ShopResult.StackFull;
-            if (!exists) required[category]++;total=checked(total+(uint)quantity*stock.Price);
+            if (owned+InBasket(stock.Item)>99) return Result=ShopResult.StackFull;
+            if (!exists && !ListedEarlier(row)) required[category]++;total=checked(total+(uint)quantity*stock.Price);
         }
         if (!any) return Result=ShopResult.NoSelection;
         for(int category=0;category<required.Length;category++)if(required[category]>0)

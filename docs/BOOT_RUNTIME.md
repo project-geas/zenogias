@@ -191,6 +191,15 @@ sites rather than hardcoding retail-only values:
 | No battle flashes | `0038` `0x800c13c0` (offset `0x518d0`) | `BattleOverlayTables.BattleFlashesDisabled` skips additive screen flashes (`mode` 1 and 3) in `PortableBattleStage.OnBattleFade`. |
 | FMV softsubs | `SLUS` `0x800289dc`, `0x80046208`, `0x80010a74`, `0x80017208` | `XenoMovieSubtitles` loads the 4bpp MDEC-strip subtitle file from the disc and alpha-blends active cues onto RGB24 frames in `PortableMoviePlayer`. `XenoSoundDriver` accepts the 4-byte hook at `0x80046208` while still verifying the sound driver hash. |
 
+The menu reads its tables as data: item, ether, accessory and equipment rows, the deathblow requirement copies (menu
+member 43 and the Result program's `18/0`), appended Gear part rows and repeated merchant stock rows are taken as the
+disc holds them. `dotnet run --project tests/domain/XenoDomainContracts.csproj -c Release -- --pw-discs=<installed root>`
+builds every catalogue the game needs before its first frame from an installed (patched) disc pair.
+
+Battles are not yet supported on Perfect Works Build discs: its `0038` rewrites about 190 sites of the battle program
+(Gear attack-record status riders on flag `4000h`, the failed-cast multiplier at `0x8009d2ec`, new routines, the Gear
+result table), which the hand-ported battle rules do not model.
+
 ## Japanese discs
 
 Original Japanese PlayStation disc images (`SLPS-01160` Disc 1 and `SLPS-01161` Disc 2) are supported alongside US

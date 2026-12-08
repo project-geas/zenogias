@@ -63,6 +63,7 @@ internal static class ShopContracts
         }
         if (bytes!=0 || bank[0].Quantity!=10 || world.Gold!=95 || !ReferenceEquals(bank,world.Inventory.Categories[0])) throw new Exception("Shop transactions allocate or replace the authoritative inventory: "+bytes);
         if (!shop.Cancel(receipt) || shop.IsOpen || shop.Campaign!=null || shop.Cancel(receipt)) throw new Exception("Shop cancellation retained its source invocation.");
+        RepeatedStock();
         shop.Request(world,receipt with { Sequence=2 });
         shop.Press(4,5);shop.Press(0,5);shop.Press(4,5);
         if (shop.Page!=ShopPage.BuyConfirm || shop.Confirmation) throw new Exception("Checkout lost its original default No selection.");
@@ -87,5 +88,22 @@ internal static class ShopContracts
         if(!merchants.Request(equipmentWorld,equipmentReceipt with{Sequence=11},1) || !ReferenceEquals(merchants.Catalog,catalog) || merchants.Basket.Length!=3 || merchants.PurchaseTotal!=0)throw new Exception("Returning to the item merchant retained another merchant's selection or basket.");
         merchants.Cancel(merchants.Receipt!.Value);
         Console.WriteLine($"XENO_TYPED_SHOP_TRANSACTIONS_PASS runtime_bytes={bytes} repeat=10000 validate_before_mutation=1 purchase=1 inventory_sale=1 equipment_sale=1 canonical_active_and_inactive=1 ordered_slots=1 currency_cap=1 changed_selection_rejected=1 exact_cancel=1 source_checkout=1 no_inventory_or_character_drafts=1 released_json=1");
+    }
+    /// <summary>A merchant record may list one item twice (Perfect Works Build does): both rows count toward the item's
+    /// 99 and its one new inventory slot.</summary>
+    private static void RepeatedStock()
+    {
+        ShopCatalog catalog;
+        using (var source=JsonDocument.Parse("""{"schema":1,"merchant":2,"stock":[{"item":17,"price":1},{"item":17,"price":1}],"sales":[]}""")) catalog=new(source.RootElement);
+        var world=new XenoWorld { Gold=1000 };var bank=new ItemStack[2];world.Inventory.Categories=[bank,new ItemStack[100],new ItemStack[200],new ItemStack[100],new ItemStack[150]];
+        bank[0]=new(){Item=17,Quantity=97};bank[1]=new(){Item=61,Quantity=1};
+        var shop=new ShopState(catalog);var receipt=new PresentationReceipt(3101,0,1);
+        if (!shop.Request(world,receipt)) throw new Exception("The repeated-stock shop did not open.");
+        shop.Basket[0]=1;if (!shop.CanBuy(1)) throw new Exception("The second row of a repeated item refused a purchase within 99.");
+        shop.Basket[1]=1;if (shop.CanBuy(0) || shop.CanBuy(1)) throw new Exception("Repeated rows let one item pass 99.");
+        if (shop.Purchase()!=ShopResult.Ok || bank[0].Quantity!=99 || world.Gold!=998) throw new Exception("Repeated rows did not buy into the one stack.");
+        // One free slot left: the two rows share it.
+        bank[0]=new();shop.Basket[0]=1;shop.Basket[1]=1;
+        if (shop.Purchase()!=ShopResult.Ok || bank[0].Item!=17 || bank[0].Quantity!=2 || bank[1].Item!=61) throw new Exception("Repeated rows asked for one free slot each.");
     }
 }

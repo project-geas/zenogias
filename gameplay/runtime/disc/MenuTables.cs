@@ -100,7 +100,6 @@ public sealed class MenuTables
         var weapons = Table(1); var accessories = Table(2); var weaponNames = Messages(_system[23]); var accessoryNames = Messages(_system[17]);
         if (weapons.Length < Weapons * 16 || accessories.Length < Accessories * 16 || weaponNames.Count < Weapons || accessoryNames.Count < 150) throw new InvalidDataException("Truncated original equipment tables.");
         var weaponText = Messages(Table(52)); var accessoryText = Messages(Table(53));
-        if (weaponText.Count != Weapons * 3 || accessoryText.Count != 450) throw Unverified("equipment descriptions");
         static string Described(List<TextMessage> text, int item) => item * 3 + 2 < text.Count ? string.Join(' ', Enumerable.Range(0, 3).Select(row => text[item * 3 + row].Text.Trim('\n')).Where(line => line.Length != 0)) : "";
         var weaponRows = new JsonArray();
         for (int item = 0; item < Weapons; item++)
@@ -108,11 +107,12 @@ public sealed class MenuTables
             int at = item * 16;
             weaponRows.Add(new JsonObject { ["Name"] = weaponNames[item].Text.Trim('\n'), ["Description"] = Described(weaponText, item), ["Mask"] = U16(weapons, at), ["Class"] = weapons[at + 6], ["Trait0"] = U16(weapons, at + 8), ["Trait2"] = weapons[at + 10], ["Trait3"] = weapons[at + 11], ["Power"] = weapons[at + 12] });
         }
+        // 801e3774..801e377c: the recalculation acts on effect types 1..10 and passes over any other (Perfect Works Build
+        // gives accessory 148 type 48).
         var accessoryRows = new JsonArray();
         for (int item = 0; item < Accessories; item++)
         {
             int at = item * 16;
-            if (accessories[at + 9] > 10) throw Unverified("accessory effect type");
             accessoryRows.Add(new JsonObject
             {
                 ["Name"] = item < accessoryNames.Count ? accessoryNames[item].Text.Trim('\n') : "", ["Description"] = Described(accessoryText, item), ["Mask"] = U16(accessories, at), ["Armour"] = accessories[at + 8],
@@ -127,7 +127,7 @@ public sealed class MenuTables
             uint[] equipInputs = [0x801e0c5c, 0x801e0c9c, 0x801e0c5c, 0x801e0cd4, 0x801e0c04, 0x801e0bfc, 0x801e0f24, 0x801e0f24, 0x801e0f24, 0x801e0d08, 0x801e0d2c];
             for (int index = 0; index < equipInputs.Length; index++) if (Overlay32(0x801c515c + index * 4) != equipInputs[index]) throw Unverified("Equip inputs");
         }
-        if (_kernel.Length < 0x22b8 + 96 || _kernel.AsSpan(0x22b8, 96).IndexOfAnyExcept((byte)100) >= 0) throw Unverified("initial ammunition counters");
+        if (_kernel.Length < 0x22b8 + 96) throw new InvalidDataException("Truncated original kernel.");
         // Abilities (801ddf24 mode 0) and the deathblow list (801e20c8): members 3+id technique blocks (22 attack rows of
         // 0x28, ether rows at +0x370), 15 ether descriptions ((id*16+cell)*2 and +1), 43 deathblow requirements; ether
         // names system bank 20 (id*16+cell), deathblow names system bank id.
@@ -139,20 +139,20 @@ public sealed class MenuTables
         }
         // 801dc3d8: a cell is enabled only when 801e97f0[id] has its bit: the ethers that work outside battle.
         var usable = Enumerable.Range(0, 11).Select(c => (int)Overlay16(0x801e97f0 + c * 2)).ToArray();
-        if (!usable.SequenceEqual(new[] { 2, 0, 1, 0, 6, 0, 0, 1, 0, 1, 0 })) throw Unverified("field-usable ethers");
         var etherNames = Messages(_system[20]); var etherText = Messages(Table(15)); var requirements = Table(43);
         if (etherNames.Count < 11 * 16 || etherText.Count < 11 * 32 || requirements.Length < 11 * 0x110) throw new InvalidDataException("Truncated original ability tables.");
-        if (!requirements.AsSpan().SequenceEqual(XenoDisc.Unpack(ResourceContainer.Split(_disc.DirectoryFile(18, 0))[0]))) throw new InvalidDataException("The menu and Result deathblow requirement tables differ.");
-        var ethers = new JsonArray(); var deathblows = new JsonArray(); var etherRows = new (bool Party, string Name)[11][];
+        // The menu reads its own copy (member 43); the Result program reads 18/0 part 0 (BattleResultTables). Patches such
+        // as Perfect Works Build change them separately.
+        var ethers = new JsonArray(); var deathblows = new JsonArray();
         for (int character = 0; character < 11; character++)
         {
             var block = Table(3 + character); var deathblowNames = Messages(_system[character]);
             if (block.Length < 0x370 + 16 * 0x28) throw new InvalidDataException("Truncated original technique block.");
             // Ether row +0 bit 0 targets the party, +0x13 is the EP cost; 801e35bc heals by byte +0x11 of attack row (cell).
-            var cells = new JsonArray(); etherRows[character] = new (bool, string)[EtherCells];
+            var cells = new JsonArray();
             for (int cell = 0; cell < EtherCells; cell++)
             {
-                string name = Line(etherNames, character * 16 + cell); bool party = (U16(block, 0x370 + cell * 0x28) & 1) != 0; etherRows[character][cell] = (party, name);
+                string name = Line(etherNames, character * 16 + cell); bool party = (U16(block, 0x370 + cell * 0x28) & 1) != 0;
                 cells.Add(new JsonObject
                 {
                     ["Name"] = name, ["Description"] = string.Join(' ', Enumerable.Range(0, 2).Select(row => Line(etherText, (character * 16 + cell) * 2 + row)).Where(text => text.Length != 0)),
@@ -177,17 +177,10 @@ public sealed class MenuTables
         {
             var glyphs = _overlay.AsSpan(OverlayOffset(0x801e97ac) + row * 5, 5).ToArray().Where(g => g != 0xff).ToArray();
             if (glyphs.Any(g => g is not (0xf9 or 0xfa or 0xfb))) throw Unverified("deathblow button glyphs");
-            if (row < 7 && glyphs.Sum(g => g switch { 0xf9 => 3, 0xfa => 1, _ => 2 }) != new[] { 4, 5, 5, 6, 6, 6, 6 }[row]) throw Unverified("deathblow button AP");
             buttons.Add(new JsonArray(glyphs.Select(g => (JsonNode)JsonValue.Create((int)g)).ToArray()));
         }
-        var partyEthers = new List<(int, int)>();
-        for (int character = 0; character < 11; character++) for (int cell = 0; cell < EtherCells; cell++)
-            if ((usable[character] >> cell & 1) != 0) { if (etherRows[character][cell].Party) partyEthers.Add((character, cell)); if (etherRows[character][cell].Name.Length == 0) throw new InvalidDataException("A field-usable ether has no name."); }
-        if (!partyEthers.SequenceEqual(new[] { (4, 2) })) throw Unverified("whole-party field ethers");
-        var fieldItems = Enumerable.Range(0, Items).Where(i => (records[i * 16 + 6] & 0x80) != 0).ToArray();
-        if (!fieldItems.SequenceEqual(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 33, 34, 46, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 63, 64, 65, 72, 73, 74, 75 })) throw Unverified("field-usable items");
-        if (!fieldItems.Where(i => (records[i * 16 + 6] & 0x20) != 0).SequenceEqual(new[] { 50 })) throw Unverified("location-gated items");
-        if (fieldItems.Any(i => (U16(records, i * 16 + 10) & ~0xc007) != 0)) throw new InvalidDataException("A field-usable item carries an effect the field routine ignores.");
+        // Which ethers and items work outside battle, and on whom, is data the menu reads row by row (usable masks, the
+        // ether row's party bit, the item record's availability byte); patches such as Perfect Works Build change it.
 
         var catalog = new JsonObject
         {
@@ -223,7 +216,7 @@ public sealed class MenuTables
         var menuText = Messages(XenoDisc.Unpack(_bundleParts[3]));
         if (!_overlay.AsSpan(OverlayOffset(0x801ea568), 12).SequenceEqual(new byte[] { 0x12, 0x11, 0x77, 0x78, 0x13, 0x14, 0x12, 0x11, 0x77, 0x79, 0x13, 0x14 })) throw Unverified("Gear texts");
         var boarding = new[] { menuText[0x78].Text.Trim(), menuText[0x79].Text.Trim() };
-        if (!_disc.IsJapanese ? (boarding[0] != "Get on" || boarding[1] != "Get off") : (boarding[0].Length == 0 || boarding[1].Length == 0)) throw Unverified("Get on / Get off texts");
+        if (boarding[0].Length == 0 || boarding[1].Length == 0) throw Unverified("Get on / Get off texts");
         catalog["GearEquipment"] = GearEquipmentNode();
         var etherNames = Messages(_system[48]); var optionNames = Messages(_system[52]); var etherText = Messages(Table(20)); var optionText = Messages(Table(21));
         var gearEthers = new JsonArray(); var gearOptions = new JsonArray();
@@ -243,7 +236,7 @@ public sealed class MenuTables
             }).ToArray());
             // 801e4998 computes the first option's fuel when the block is loaded; the disc leaves it 0.
             string fixName = Line(optionNames, gear * 4);
-            if ((!_disc.IsJapanese ? fixName != "Fix Frame HP" : fixName.Length == 0) || U16(block, 0x5c8 + 0x24) != 0 || (U16(block, 0x5c8) & 1) != 0) throw Unverified("Fix Frame HP row");
+            if (fixName.Length == 0 || U16(block, 0x5c8 + 0x24) != 0 || (U16(block, 0x5c8) & 1) != 0) throw Unverified("Fix Frame HP row");
             gearOptions.Add(options);
         }
         catalog["GearEthers"] = gearEthers; catalog["GearOptionRows"] = gearOptions; catalog["Boarding"] = Strings(boarding);
@@ -303,7 +296,7 @@ public sealed class MenuTables
         var items = XenoDisc.Unpack(ResourceContainer.Split(_disc.DirectoryFile(12, 1), maxCount: 1024)[2]);
         if (merchant * 92 + 90 > stock.Length) throw new InvalidDataException("Truncated original merchant stock record.");
         var weapons = Table(1); var accessories = Table(2);
-        var rows = new JsonArray(); var seen = new HashSet<int>();
+        var rows = new JsonArray();
         foreach (var (category, offset, records, priceOffset, namesMember) in new[] { (1, 0, weapons, 4, 23), (2, 30, accessories, 2, 17), (0, 60, items, 2, 22) })
         {
             int names = XenoText.Count(_system[namesMember]);
@@ -311,7 +304,6 @@ public sealed class MenuTables
             {
                 if (item == 0) continue;
                 if (item * 16 + 16 > records.Length || item >= names) throw new InvalidDataException("Merchant stock exceeds its original item table.");
-                if (!seen.Add(category * 256 + item)) throw new InvalidDataException("A merchant repeats a stock item.");
                 rows.Add(new JsonObject { ["item"] = category * 256 + item, ["price"] = U16(records, item * 16 + priceOffset) });
             }
         }
