@@ -1135,21 +1135,42 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
                     }
                 }
             }
-            if (!Offence(arguments, attacker, target, out int offence, out var offenceError)) return new(false, offenceError!);
+            if (!Offence(battle, arguments, attacker, target, out int offence, out var offenceError)) return new(false, offenceError!);
             int defence = Defence(battle, arguments, target);
+            bool rebalanced = battle.Program.FootPhysicalRebalanced;
+            // The rebalanced routine (80094f98..800953c0) raises the target's defence a tenth by bit 200h and lowers it a tenth
+            // by 100h (retail 1 and 2), and also quarters by the target's +80h bit 4000h / the attacker's 8000h.
             if ((aPower & 8) != 0) offence = unchecked((ushort)(offence + offence / 5));
             if ((aPower & 2) != 0) offence = unchecked((ushort)(offence + offence / 10));
             if ((aPower & 4) != 0) offence = unchecked((ushort)(offence - offence / 5));
             if ((aPower & 1) != 0) offence = unchecked((ushort)(offence - offence / 10));
             if ((tPower & 4) != 0) defence = unchecked((ushort)(defence + defence / 5));
-            if ((tPower & 1) != 0) defence = unchecked((ushort)(defence + defence / 10));
+            if ((tPower & (rebalanced ? 0x200 : 1)) != 0) defence = unchecked((ushort)(defence + defence / 10));
             if ((tPower & 8) != 0) defence = unchecked((ushort)(defence - defence / 5));
-            if ((tPower & 2) != 0) defence = unchecked((ushort)(defence - defence / 10));
+            if ((tPower & (rebalanced ? 0x100 : 2)) != 0) defence = unchecked((ushort)(defence - defence / 10));
+            if (rebalanced && (arguments.Element & 0x20) != 0)
+                // 800952b0..80095300: after the element 20h write the routine reads +80h through the written value as an
+                // address (a0), outside the battle state.
+                return new(false, "The rebalanced on-foot physical routine reads an element-20h record's target through a status value.");
             int tStatus80 = t.Status80, aStatus80 = a.Status80;
-            if ((tStatus80 & 0x40) != 0) { defence = unchecked((ushort)(defence - defence / 4)); t.Status80 = tStatus80 & 0xffbf; }
-            if ((aStatus80 & 0x80) != 0) { offence = unchecked((ushort)(offence - offence / 4)); a.Status80 = aStatus80 & 0xff7f; }
+            if ((tStatus80 & (rebalanced ? 0x4040 : 0x40)) != 0) { defence = unchecked((ushort)(defence - defence / 4)); t.Status80 = tStatus80 & 0xffbf; }
+            if ((aStatus80 & (rebalanced ? 0x8080 : 0x80)) != 0) { offence = unchecked((ushort)(offence - offence / 4)); a.Status80 = aStatus80 & 0xff7f; }
+            // Rebalanced 8009536c..800953ac: record flag 8 zeroes the defence unless the attacker's +8eh holds bit 1; either
+            // (attacker bit 1, or flag 8) sets the power to 20, and flag 400h no longer does.
+            bool twenty = (arguments.AttackFlags & 0x400) != 0;
+            if (rebalanced)
+            {
+                twenty = (a.Status8e & 1) != 0 || (arguments.AttackFlags & 8) != 0;
+                if ((a.Status8e & 1) == 0 && (arguments.AttackFlags & 8) != 0) defence = 0;
+            }
             ElementModifier(arguments, attacker, target, ref offence, ref defence, ref hit);
-            int amount = unchecked((offence * (ether?5:4) - defence * (ether?4:3)) * (arguments.PowerMode == 2 || (arguments.AttackFlags & 0x400) != 0 ? 20 : arguments.Power)) / 20;
+            int power = twenty ? 20 : arguments.Power, scale = arguments.PowerMode < 2 ? power : 20;
+            // Rebalanced 800953c8..80095430: offence * 4 less a quarter of the offence plus the power, less defence * 3, for
+            // ether records as well (800953e8 jumps into its own delay slot and falls into the physical factors); the
+            // power scale (+1ah below 2) then applies as retail.
+            int amount = rebalanced
+                ? unchecked((4 * offence - (offence >> 2) + power - 3 * defence) * scale) / 20
+                : unchecked((offence * (ether?5:4) - defence * (ether?4:3)) * scale) / 20;
             if (amount < 1) amount = 0;
             else
             {
@@ -1162,7 +1183,7 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
             else if (hit == 3) { amount = 0; packet.Type = 4; }
             else packet.Type = 2;
             // 800955f0..8009563c: after a failed cast (800d2dc4) an ether record's nonzero amount is divided by three.
-            if (battle.EtherCastFailed && ether && amount != 0) amount /= 3;
+            if (battle.EtherCastFailed && ether && amount != 0) amount = rebalanced ? amount * 2 : amount / 3;
             packet.Amount = Math.Min(battle.FootDamageCap, amount);
             return CommandResult.Success;
         }

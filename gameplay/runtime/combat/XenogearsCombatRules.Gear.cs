@@ -28,7 +28,7 @@ public sealed partial class XenogearsCombatRules
     internal static int GearEtherAmplifier(BattleParticipant actor)=>actor.Slot<3?unchecked((byte)(actor.Character.Gear.FrameAttribute9e+actor.Character.Gear.Attribute54)):actor.Character.Gear.FrameAttribute9e;
 
     /// <summary>Retail 80096fbc: the attack term shared by the on-foot and Gear result handlers.</summary>
-    private static bool Offence(in CombatCommand arguments,BattleParticipant attacker,BattleParticipant target,out int offence,out string? error)
+    private static bool Offence(BattleState battle,in CombatCommand arguments,BattleParticipant attacker,BattleParticipant target,out int offence,out string? error)
     {
         var a=attacker.Character;var t=target.Character;var gear=a.Gear;error=null;offence=0;bool ether=(arguments.AttackFlags&0x100)!=0;
         int aAccuracy=a.Status84|a.Status86,aPower=a.Status88|a.Status8a,aElement=a.Status8c|a.Status8e;
@@ -74,8 +74,20 @@ public sealed partial class XenogearsCombatRules
             if(ether)
             {
                 int etherFactor=4+((aPower&0x8000)!=0?1:0)-((a.Status80&0x400)!=0?1:0);
-                int term=(a.CombatEther&0xffff)*(etherFactor&255)/4;if((aPower&0x2000)!=0)term=(term&0xffff)<<1;
-                offence=unchecked((ushort)((term&0xffff)*arguments.Power/20));
+                int product=(a.CombatEther&0xffff)*(etherFactor&255);
+                int term=product/4;if((aPower&0x2000)!=0)term=(term&0xffff)<<1;
+                // Rebalanced 800973b4..800973c8: the twentieth becomes hi(x * 66670000h) plus the stale a0 (the Ether
+                // product, or 66666667h after the command-loadout-4 test) shifted right by 3.
+                offence=battle.Program.OffencePowerModeTwoRebalanced
+                    ?RebalancedTwentieth((term&0xffff)*arguments.Power,a.CommandLoadout==4?0x66666667:product)
+                    :unchecked((ushort)((term&0xffff)*arguments.Power/20));
+            }
+            else if(battle.Program.OffencePowerModeTwoRebalanced)
+            {
+                // Rebalanced 8009b3c0: record flag 2000h takes the attacker's Ether byte (+5bh) in place of the weapon powers;
+                // the power (+11h) is the stale a0 the twentieth adds.
+                int sum=((arguments.AttackFlags&0x2000)!=0?a.CombatEther&0xff:componentPower&0xffff)+(offence&0xffff);
+                offence=RebalancedTwentieth(sum*arguments.Power,arguments.Power);
             }
             else offence=unchecked((ushort)(((offence+componentPower)&0xffff)*arguments.Power/20));
         }
@@ -95,14 +107,30 @@ public sealed partial class XenogearsCombatRules
         return true;
     }
 
+    private static int RebalancedTwentieth(int product,int addend)=>unchecked((ushort)((uint)((int)(((long)product*0x66670000)>>32)+addend)>>3));
+
     /// <summary>Retail 80097610: the defence term shared by both result handlers.</summary>
     private static int Defence(BattleState battle,in CombatCommand arguments,BattleParticipant target)
     {
         var t=target.Character;bool ether=(arguments.AttackFlags&0x100)!=0;
-        int defence=target.Mounted?GearArmour(target):t.CombatDefence+t.Armour;
-        // 80097698..8009772c: the +84h bit 100h boost of the defence byte applies only to a record without the ether flag.
-        if(!ether && !target.Mounted && ((t.Status84|t.Status86)&0x100)!=0)defence=t.CombatDefence*3/2+t.Armour;
-        if(arguments.DefenceMode==1)defence=t.CombatEtherDefence*(ether && ((t.Status88|t.Status8a)&0x4000)!=0?3:2)/2;
+        var rule=battle.Program.FootDefence;
+        int armour=target.Mounted?GearArmour(target):t.Armour;
+        // Rebalanced 80083154: a Gear's armour (+70h) loses half under +80h|+82h bit 2000h.
+        if(target.Mounted && rule==Xeno.Disc.FootDefenceRule.Rebalanced && ((t.Gear.Status80|t.Gear.Status82)&0x2000)!=0)armour-=armour>>1;
+        int defenceByte=t.CombatDefence,accuracy=t.Status84|t.Status86;
+        if(!ether && !target.Mounted)
+        {
+            // Rebalanced 80095c2c: the defence byte * (6 under +84h|+86h bit 4000h, else 4, less 2 under +7ch bit 40h) / 4,
+            // before the retail boost.
+            if(rule==Xeno.Disc.FootDefenceRule.Rebalanced)defenceByte=(defenceByte&0xffff)*(((accuracy&0x4000)!=0?6:4)-((t.Status7c&0x40)!=0?2:0))/4;
+            // 80097698..8009772c: the +84h|+86h boost of the defence byte (bit 100h; the bug-fix patch tests 4000h) applies only to a
+            // record without the ether flag.
+            if((accuracy&(rule==Xeno.Disc.FootDefenceRule.DefenceUpFixed?0x4000:0x100))!=0)defenceByte=(defenceByte&0xffff)*3/2;
+        }
+        int defence=target.Mounted?armour:defenceByte+armour;
+        // 800976a0..800976c4: +88h|+8ah bit 4000h raises an ether record's Ether defence by half. The rebalanced routine
+        // (800976b4, 80095c8c) computes its factor into a register it then discards: the Ether defence is used as read.
+        if(arguments.DefenceMode==1)defence=t.CombatEtherDefence*(rule!=Xeno.Disc.FootDefenceRule.Rebalanced && ether && ((t.Status88|t.Status8a)&0x4000)!=0?3:2)/2;
         defence=unchecked((ushort)defence);
         int dead=0;
         for(int slot=0;slot<3;slot++)if(battle[slot].Filled && (battle[slot].Character.Status7c&0x8000)!=0)dead++;
@@ -349,7 +377,7 @@ public sealed partial class XenogearsCombatRules
         // (+84h bit 2000h) is read from the pilot entity on the on-foot branch only (80097254, skipped when mounted).
         ref var packet=ref battle.Damage[target.Slot];
         int power=arguments.Power,hit=GearHit(world,arguments,attacker,target,out var error);if(error!=null)return new(false,error);
-        if(!Offence(arguments,attacker,target,out int offence,out error))return new(false,error!);
+        if(!Offence(battle,arguments,attacker,target,out int offence,out error))return new(false,error!);
         offence=unchecked((short)offence);
         if(ether)
         {
