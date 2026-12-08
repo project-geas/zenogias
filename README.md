@@ -121,8 +121,8 @@ retail discs always run the retail rules, and words matching neither are refused
 damage, offence, defence, element, status timers and notices, the cast roll, post-hit steps, Drives, Billy's
 ammunition element, Def Up, the booster, fuel, readiness and Charge, Hyper Mode, the danger critical, the Weltall
 scale, the camera skip, the Defend AP bank and the gauge colours. The menu and Gear shop routines, the Battling
-rebalance and the battle event dialogue are ported the same way. One defect of the build's own scripts is open: field
-84's stale jumps (see the details).
+rebalance and the battle event dialogue are ported the same way. Field 84's stale jump into the build's shifted code
+runs as on the machine (see the details).
 
 See [Perfect Works Build details](docs/BOOT_RUNTIME.md#perfect-works-build-discs) for exact addresses and verification.
 

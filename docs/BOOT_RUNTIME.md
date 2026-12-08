@@ -264,10 +264,14 @@ packages, every Battling Gear, the result data, the HUD's technique lines and ev
 detector. It passes on the option builds (100% and 50% EXP, normal, fast and no-GFX text), the bug-fix build and both
 Story Mode builds. Story Mode's world map has an encounter count of 0: no timers, so no world-map battles.
 
-One defect of the build's own scripts is not handled: field 84 (the Gear dock of Bart's desert hideout). The build moves
-actor 1's code down 8 bytes but leaves actor 2's slots 4 and 5 jumping to the old `1a1h` and `1b4h`, now inside
-instructions. The machine then runs `e0` on actor 16 with an operand read outside the variable bank; Xeno stops the
-actor there. The same stale jumps in fields 75, 162, 618 and 713 land on instructions Xeno runs as the machine does.
+The build's own scripts hold stale jumps. In field 84 (the Gear dock of Bart's desert hideout) the build moves code
+8 bytes down but actor 2 still jumps to the old `1a1h`, now inside an instruction. There the machine runs `e0` on actor
+16 and a compare, reading variables `fdcah`, `c001h` and `f600h`, past the 2 KiB bank. Those reads land in the field
+heap's first party sprite buffer, which holds the member's unpacked drawing (`FieldPartyBufferAlias`: the bank at
+`800c3a68`, then from `800c4278` the common sound bank and three `14000h` party buffers). Xeno reads them from the same
+drawing, as the machine does, so the field runs on: the original program run in Unicorn reads 0, `1108h` and 8, and
+Xeno reads the same. The same stale jumps in fields 75, 162, 618 and 713 land on instructions Xeno runs as the machine
+does.
 
 ## Japanese discs
 

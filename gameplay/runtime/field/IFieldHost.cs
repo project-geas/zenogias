@@ -19,6 +19,9 @@ public interface IFieldHost
 {
     /// <summary>800a3074: an unchecked variable store past the variable bank, resolved by the owner of that native address.</summary>
     bool WriteOutsideVariables(int offset, int value);
+    /// <summary>800a3018: an unchecked variable read past the variable bank, resolved by the owner of that native address
+    /// (<see cref="FieldPartyBufferAlias"/>); <paramref name="unsigned"/> is the script bitmap's bit for the offset.</summary>
+    bool ReadOutsideVariables(int offset, bool unsigned, out int value);
     /// <summary>8007a370: restore all nonempty party drawing buffers after a menu module returns.</summary>
     void RestorePartySpriteBanks(bool stageParty = false);
     /// <summary>8001b044 / 8001b3a8: reload the party's drawing buffers when the field word's graphics mode changed.</summary>
@@ -482,6 +485,7 @@ public readonly record struct FieldSpriteSetup(int VramSlot, int BankMember, int
 public class UnboundFieldHost : IFieldHost
 {
     public virtual bool WriteOutsideVariables(int offset, int value) => false;
+    public virtual bool ReadOutsideVariables(int offset, bool unsigned, out int value) { value = 0; return false; }
     public virtual void RestorePartySpriteBanks(bool stageParty = false) { }
     public virtual void PreparePartySpriteBanks(bool force = false) { }
     private readonly int[] _party;

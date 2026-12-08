@@ -26,6 +26,25 @@ internal sealed class DryRunHost : UnboundFieldHost, IFieldHost
     }
 
     public override byte[] ReadFieldFile(int number) { base.ReadFieldFile(number); return FieldFile(number); }
+
+    /// <summary>A Japanese executable: the party buffer alias layout is not established there.</summary>
+    public bool Japanese { get; init; }
+    private readonly Dictionary<int, byte[]> _partyBuffers = new();
+    // Party buffer slot's drawing (8006fabc, else the member's own drawing), unpacked as 80077c98 holds it.
+    private byte[]? PartyBuffer(int slot)
+    {
+        int drawing = Drawings[slot] != 0xff ? Drawings[slot] : Characters[slot];
+        if (drawing == 0xff) return null;
+        if (!_partyBuffers.TryGetValue(drawing, out var data)) _partyBuffers[drawing] = data = Xeno.Disc.XenoDisc.Unpack(FieldFile(drawing + 5));
+        return data;
+    }
+    public override bool ReadOutsideVariables(int offset, bool unsigned, out int value)
+    {
+        value = 0;
+        return !Japanese && FieldPartyBufferAlias.Read(offset, unsigned, FieldFile(FieldPartyBufferAlias.SoundBankFile).Length, PartyBuffer, out value);
+    }
+    public override bool WriteOutsideVariables(int offset, int value) =>
+        !Japanese && FieldPartyBufferAlias.Write(offset, value, FieldFile(FieldPartyBufferAlias.SoundBankFile).Length, PartyBuffer);
     public override void ActorRig(int actor, int slot, int resource) { base.ActorRig(actor, slot, resource); Rigs.Bind(actor, slot, resource, ReadFieldFile); }
     public override int RigWord(int slot, int offset) => Rigs.Word(slot, offset);
     public override void RemoveRig(int slot) { base.RemoveRig(slot); Rigs.Remove(slot); }

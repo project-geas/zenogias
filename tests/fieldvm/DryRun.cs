@@ -18,7 +18,7 @@ internal static class DryRun
         // New Game's party characters (kernel directory 16 file 1, +0x1d34) and the field overlay's tables.
         var state = disc.DirectoryFile(16, 1); var overlay = XenoDisc.Unpack(disc.DirectoryFile(FieldVram.OverlayDirectory, FieldVram.OverlayFile));
         var arctangent = Xeno.Battling.BattlingArctangent.FromExecutable(disc.Executable());
-        var host = new DryRunHost(arctangent, 0xff, 0xff, 0xff) { FieldFile = number => disc.DirectoryFile(XenoDisc.FileTableDirectory, number - 2), Overlay = address => System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(overlay.AsSpan((int)((uint)address - FieldVram.OverlayBase))), DialogueBlock = archive.Dialogue, TriggerBlock = archive.Triggers, Walkmesh = new FieldWalkmesh(archive.Walkmesh) };
+        var host = new DryRunHost(arctangent, 0xff, 0xff, 0xff) { Japanese = disc.IsJapanese, FieldFile = number => disc.DirectoryFile(XenoDisc.FileTableDirectory, number - 2), Overlay = address => System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(overlay.AsSpan((int)((uint)address - FieldVram.OverlayBase))), DialogueBlock = archive.Dialogue, TriggerBlock = archive.Triggers, Walkmesh = new FieldWalkmesh(archive.Walkmesh) };
         for (int slot = 0; slot < 3; slot++) host.Characters[slot] = state[0x1d34 + slot];
         host.Encounters = FieldEncounters.ForSection(archive.Encounters); host.Buttons = pad;
         host.ControlledActor = 0;   // 80070ac8: field init
