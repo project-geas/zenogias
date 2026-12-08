@@ -75,6 +75,7 @@ public sealed partial class BattleEncounter
             }
         }
         if(source.TryGetProperty("deathblow_patterns",out var footPatterns))_footPatterns=FootDeathblowPatterns.Import(footPatterns);
+        if(source.TryGetProperty("ammunition_elements",out var ammunition)){var elements=new int[ammunition.GetArrayLength()];for(int row=0;row<elements.Length;row++)elements[row]=ammunition[row].GetByte();State.AmmunitionElements=elements;}
         var items=source.GetProperty("items");if (items.GetArrayLength()!=48) throw new ArgumentException("Invalid original consumable table.");
         for (int index=0;index<48;index++)
         {

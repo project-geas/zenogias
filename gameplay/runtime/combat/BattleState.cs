@@ -230,6 +230,9 @@ public sealed class BattleState
     /// <summary>800c2048 (Perfect Works builds): the byte enemy AI command 01 last stored (<see cref="Xeno.Disc.BattleProgramVariants.AiCameraSkipOperand"/>);
     /// Gear opcode 3f clears it and opcode 68 skips the camera tracks while it is set.</summary>
     public int CameraSkip;
+    /// <summary>800d2500 + 10h * row + 0ch: the byte past the 48 consumables in battle bank part 2 (row = ammunition - 32h),
+    /// which the patched on-foot driver reads as an ammunition's element. Empty where the source carries none.</summary>
+    public int[] AmmunitionElements = [];
     public int CurrentDrawingRecipient=>DrawingRecipient<0?Queue.Playback.Current.Target:DrawingRecipient;
     public int NextDrawingRecipient
     {

@@ -96,6 +96,9 @@ public sealed record BattleProgramVariants
     /// <summary>8009a384 (the Charge amount): Gear +57h times 10 instead of the first record's fuel (both patched programs).</summary>
     public bool ChargeFuelTen { get; init; }
 
+    /// <summary>80094390..800943a8 with 8009b368: Billy's records 4 and 5 take the equipped ammunition's element (both patched programs).</summary>
+    public bool AmmunitionElement { get; init; }
+
     public static BattleProgramVariants Read(BattleOverlayTables overlay)
     {
         if (overlay.IsJapanese) return Retail;
@@ -176,6 +179,9 @@ public sealed record BattleProgramVariants
             ChargeFuelTen = Site(overlay, [],
                 new("26799813dc39fe7c666a31040da74ceb5d71cdfee02e5ccd6a09d19b73ab4975", 0x8009a384, 0x8009a388),
                 new("ca48eefef42bffd26d1bf83db7d3bb3a784bccabd7e848f0e8b79883be5b1a98", 0x8009a384, 0x8009a388)) == 1,
+            AmmunitionElement = Site(overlay, [],
+                new("5226b404df5bf059f309ae58f86325ef21e24b2ef4d6006660bd1fee1610261f", 0x80094390, 0x800943a8, 0x8009b368, 0x8009b3ac),
+                new("b2f5cccdb281b2062a7a47e2d010b7e5b70f6cddf0ef173437ea4966992cff5c", 0x80094390, 0x800943a8, 0x8009b368, 0x8009b3ac)) == 1,
         };
     }
 

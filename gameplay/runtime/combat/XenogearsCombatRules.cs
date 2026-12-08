@@ -22,6 +22,27 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
     /// Retail 8009a5ec..8009a618 in the Gear turn setup's latch (8009a2d4, from 8007ff14 for a mounted slot): a tank of 0
     /// (Gear +38h, unsigned halfword) clears bit 8000h of the Gear's +80h and of the pilot entity's +84h (the Booster).
     /// </summary>
+    /// <summary>
+    /// The on-foot driver 80094368..800943ac: a command-loadout-4 attacker's records 4 and 5 take their element (record
+    /// +22h) from entity +0ch / +14h (the power traits 1 and 2). The patched programs (80094394 -> 8009b368) read the element
+    /// of the equipped ammunition instead (entity +70h / +71h, row ammunition - 32h past the consumables at 800d2500, +0ch)
+    /// and store it into that power trait as well.
+    /// </summary>
+    private static bool AmmunitionElement(BattleState battle, CharacterState shooter, int record, out int element, out string? error)
+    {
+        error = null; int gun = record - 3;
+        if (!battle.Program.AmmunitionElement) { element = gun == 1 ? shooter.PowerTrait1 : shooter.PowerTrait2; element &= 0xff; return true; }
+        int row = (shooter.Ammunition[gun] & 0xff) - 0x32;
+        if ((uint)row >= (uint)battle.AmmunitionElements.Length)
+        {
+            element = 0; error = $"8009b39c: ammunition {shooter.Ammunition[gun]:x2} reads 800d2500 row {row}, outside the {battle.AmmunitionElements.Length} rows battle bank part 2 holds past its consumables.";
+            return false;
+        }
+        element = battle.AmmunitionElements[row];
+        if (gun == 1) shooter.PowerTrait1 = element; else shooter.PowerTrait2 = element;
+        return true;
+    }
+
     /// <summary>The word whose bit 8000h is the Booster on the cockpit panel (8009a61c / rebalanced 8009a60c): Gear +80h, or +82h.</summary>
     internal static int BoosterWord(BattleState battle, GearState gear) => battle.Program.BoosterLampStatus82 ? gear.Status82 : gear.Status80;
 
@@ -1104,6 +1125,12 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
         }
         if (arguments.Operation == CombatOperation.GearStatus) return ExecuteGearStatus(world, battle, arguments);
         if (arguments.Operation == CombatOperation.GearFuel) return ExecuteGearFuel(battle, arguments);
+        if (arguments.Operation is CombatOperation.Physical or CombatOperation.PostAttack && arguments.Attacker is { Mounted: false, Slot: < 3 } shooter
+            && shooter.Character.CommandLoadout == 4 && battle.LastAttack.Record is 4 or 5)
+        {
+            if (!AmmunitionElement(battle, shooter.Character, battle.LastAttack.Record, out int element, out string? ammunitionError)) return new(false, ammunitionError);
+            if (element != arguments.Element) return Execute(world, arguments with { Element = element }, executor);
+        }
         if (arguments.Operation == CombatOperation.Physical)
         {
             if (!TryParticipants(battle, arguments, out var attacker, out var target)) return new(false, "Invalid combat participant.");
