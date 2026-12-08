@@ -84,6 +84,18 @@ public sealed record BattleProgramVariants
     /// <summary>80075e4c..80075e90 with 8009cc08: the idle gauge's booster colour also reads a mounted Gear's +82h.</summary>
     public bool GaugeReadsGearStatus { get; init; }
 
+    /// <summary>800830fc..800831c4 (Booster command): the rebalanced Booster is Gear +82h bit 8000h alone.</summary>
+    public bool BoosterCommandStatus82 { get; init; }
+    /// <summary>8009a5f4..8009a638: the empty tank clears, and the panel lamp reads, Gear +82h bit 8000h.</summary>
+    public bool BoosterLampStatus82 { get; init; }
+    /// <summary>8009aeb4..8009aef0 with 8009cbc4..8009cc08: the turn-end fuel of Gear +82h and the generator bits 1/2/4.</summary>
+    public bool BoosterFuelStatus82 { get; init; }
+    /// <summary>80071770: the readiness double step reads the entity's Gear +82h in place of +84h.</summary>
+    public bool ReadinessBoosterStatus82 { get; init; }
+
+    /// <summary>8009a384 (the Charge amount): Gear +57h times 10 instead of the first record's fuel (both patched programs).</summary>
+    public bool ChargeFuelTen { get; init; }
+
     public static BattleProgramVariants Read(BattleOverlayTables overlay)
     {
         if (overlay.IsJapanese) return Retail;
@@ -149,6 +161,21 @@ public sealed record BattleProgramVariants
             GaugeReadsGearStatus = Site(overlay, [],
                 new("ebff8a859f8a2f55be5ff6bf021e24e19c3130ffaa8e001b2c83215256af1ad3", 0x80075e4c, 0x80075e90, 0x8009cc08, 0x8009cc1c),
                 new("3b5c0d0ec7f6ee6d8637a397aa81dc973cb80dd27406edcba705d36b82b73586", 0x80075e4c, 0x80075e90, 0x8009cc08, 0x8009cc1c)) == 1,
+            BoosterCommandStatus82 = Site(overlay, [],
+                new("9b1edd9a8db7befecb296bb1ad9713633b07fa8ec922c55acc648ebb70b312ae", 0x800830fc, 0x800831c4),
+                new("2e882a42316828b46a97dd9d590238211315c246588ac9af0f69a9024a747ae5", 0x800830fc, 0x800831c4)) == 1,
+            BoosterLampStatus82 = Site(overlay, [],
+                new("9b9f4a95d73e580786b85a7b2bd088bdeca596c5428a85d8c342929a6f5f5977", 0x8009a5f4, 0x8009a638),
+                new("dc0b16017a473690fc85f3876db0d4185f47dfef59d961860630b2d6677ed677", 0x8009a5f4, 0x8009a638)) == 1,
+            BoosterFuelStatus82 = Site(overlay, [],
+                new("1a9b262a8a801074b47c7922ff2fce9312fa44e7694803b10b6b440c05ed8589", 0x8009aeb4, 0x8009aef0, 0x8009cbc4, 0x8009cc08),
+                new("7acf3df296f05fa9d85b8d672e699818e951f4f4bad8c9ef71fee5151acf81a1", 0x8009aeb4, 0x8009aef0, 0x8009cbc4, 0x8009cc08)) == 1,
+            ReadinessBoosterStatus82 = Site(overlay, [],
+                new("f5f3b806f3fe487aa8533ddebe9fd0cb0237e0a8c8793b2a29a6136a27eb9016", 0x80071770, 0x80071774),
+                new("ac40109569f707f367fc8bf1e74303faed5b44a6fec5de06741c203d4f48a6af", 0x80071770, 0x80071774)) == 1,
+            ChargeFuelTen = Site(overlay, [],
+                new("26799813dc39fe7c666a31040da74ceb5d71cdfee02e5ccd6a09d19b73ab4975", 0x8009a384, 0x8009a388),
+                new("ca48eefef42bffd26d1bf83db7d3bb3a784bccabd7e848f0e8b79883be5b1a98", 0x8009a384, 0x8009a388)) == 1,
         };
     }
 

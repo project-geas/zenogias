@@ -22,6 +22,9 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
     /// Retail 8009a5ec..8009a618 in the Gear turn setup's latch (8009a2d4, from 8007ff14 for a mounted slot): a tank of 0
     /// (Gear +38h, unsigned halfword) clears bit 8000h of the Gear's +80h and of the pilot entity's +84h (the Booster).
     /// </summary>
+    /// <summary>The word whose bit 8000h is the Booster on the cockpit panel (8009a61c / rebalanced 8009a60c): Gear +80h, or +82h.</summary>
+    internal static int BoosterWord(BattleState battle, GearState gear) => battle.Program.BoosterLampStatus82 ? gear.Status82 : gear.Status80;
+
     public static (int Status80,int Status84) EmptyTankBooster(long fuel,int status80,int status84)
         => (fuel & 0xffff) == 0 ? (status80 & 0x7fff, status84 & 0x7fff) : (status80, status84);
 
@@ -572,7 +575,10 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
                         if (participant.Mounted && (actor.Gear.Fuel & 0xffff) == 0)
                         {
                             // 8007ff14 -> 8009a5ec..8009a618: a Gear turn with an empty tank ends the Booster.
-                            var gear = actor.Gear; (gear.Status80, actor.Status84) = EmptyTankBooster(gear.Fuel, gear.Status80, actor.Status84);
+                            // The rebalanced program clears Gear +82h bit 8000h alone (8009a5f4..8009a608).
+                            var gear = actor.Gear;
+                            if (battle.Program.BoosterLampStatus82) gear.Status82 &= 0x7fff;
+                            else (gear.Status80, actor.Status84) = EmptyTankBooster(gear.Fuel, gear.Status80, actor.Status84);
                         }
                         if (participant.Mounted && participant.AttackLevel == 4)
                         {
@@ -588,7 +594,7 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
                             // enters mode 4: Gear +80h |= 4000h, entity +162h = 3 turns (6 when entity +32h has bit 40h,
                             // 8009a75c..8009a784), entity +148h + 1.
                             var gearState = actor.Gear;
-                            if (!GearCommandPanel.Latch(out var panel, slot, gearState.Status7c, gearState.Status80, unchecked((int)gearState.Fuel), unchecked((int)gearState.MaxFuel), 0, 0, 0, 0, 0, 0, 0,
+                            if (!GearCommandPanel.Latch(out var panel, slot, gearState.Status7c, BoosterWord(battle, gearState), unchecked((int)gearState.Fuel), unchecked((int)gearState.MaxFuel), 0, 0, 0, 0, 0, 0, 0,
                                     unchecked((uint)gearState.Hp), unchecked((uint)gearState.MaxHp), participant.HyperGauge, world.AdvancedDeathblows, actor.Level, gearState.Id, participant.AttackLevel))
                                 return new(false, $"8009a484: Gear max HP {gearState.MaxHp} below 10 divides by zero in the Infinity chance.");
                             if (Roll(world) % 100 < panel.InfinityChance)
@@ -827,7 +833,8 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
                 {
                     var participant = battle[slot]; if (!participant.Filled || participant.ReadinessReady != 0) continue;
                     var actor = participant.Character;
-                    int step = ((actor.Status84 | actor.Status86) & 0x8000) != 0 ? 2 : 1;
+                    // The rebalanced program reads the entity's Gear +82h (+126h) in place of +84h (80071770).
+                    int step = (((battle.Program.ReadinessBoosterStatus82 ? actor.Gear.Status82 : actor.Status84) | actor.Status86) & 0x8000) != 0 ? 2 : 1;
                     int status = actor.Status7c;
                     if ((status & 0x1000) != 0)
                     {

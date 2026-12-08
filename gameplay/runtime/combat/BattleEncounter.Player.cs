@@ -152,8 +152,9 @@ public sealed partial class BattleEncounter
         {
             if(State.GearStep!=0)return false;
             // Retail Charge (80082d84): the same guard flag as Defend, then fuel += 30 (or Gear byte 57h
-            // times the first record's fuel), +20 per attack level (8009a370..8009a3e0), capped at the tank.
-            var gear=actor.Character.Gear;int amount=gear.Attribute57!=0?(gear.Attribute57&255)*(_gearAttacks[actor.Slot] is { } table?table[0].Fuel:0):30;
+            // times the first record's fuel; 10 in the patched programs, 8009a384), +20 per attack level (8009a370..8009a3e0),
+            // capped at the tank.
+            var gear=actor.Character.Gear;int amount=gear.Attribute57!=0?(gear.Attribute57&255)*(State.Program.ChargeFuelTen?10:_gearAttacks[actor.Slot] is { } table?table[0].Fuel:0):30;
             amount&=0xffff;if(actor.AttackLevel is >=1 and <=3)amount=(amount+actor.AttackLevel*20)&0xffff;
             gear.Fuel=Math.Min(gear.MaxFuel,(gear.Fuel+amount)&0xffff);
         }
@@ -167,14 +168,21 @@ public sealed partial class BattleEncounter
     /// Retail 800830dc (menu 15h). A running Booster stops: Gear status 80h bit 8000h and the pilot's status 84h
     /// bit 8000h clear. Otherwise the Gear sheds condition 20h (and the pilot's 1000h) and both bits are set. The
     /// pilot bit is the scheduler's double step; the Gear bit costs a fiftieth of the tank after each of its turns
-    /// (8009aeb4). Either way the handler closes the command phase (state +2deh).
+    /// (8009aeb4). Either way the handler closes the command phase (state +2deh). The rebalanced program (800830fc..800831c0)
+    /// keeps the Booster in Gear +82h bit 8000h alone, where equipment can also set it (the Auto Booster); the scheduler
+    /// and the fuel cost read it there.
     /// </summary>
     public bool Booster()
     {
         if(!PlayerCanAct || State.Controls.Menu!=0x15)return false;
         var actor=State[State.Cycle.Slot];if(!actor.Filled || !actor.Mounted || actor.Hp<=0)return false;
         var pilot=actor.Character;var gear=pilot.Gear;
-        if((gear.Status80&0x8000)!=0){gear.Status80&=0x7fff;pilot.Status84&=0x7fff;}
+        if(State.Program.BoosterCommandStatus82)
+        {
+            if((gear.Status82&0x8000)!=0)gear.Status82&=0x7fff;
+            else{gear.Status7c&=0xffdf;pilot.Status7c&=0xefff;gear.Status82|=0x8000;}
+        }
+        else if((gear.Status80&0x8000)!=0){gear.Status80&=0x7fff;pilot.Status84&=0x7fff;}
         else{gear.Status7c&=0xffdf;pilot.Status7c&=0xefff;gear.Status80|=0x8000;pilot.Status84|=0x8000;}
         State.Cycle.Completed=State.Cycle.Requested;return true;
     }

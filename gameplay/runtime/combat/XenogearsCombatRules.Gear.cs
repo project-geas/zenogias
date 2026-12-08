@@ -391,7 +391,7 @@ public sealed partial class XenogearsCombatRules
                 if(battle[candidate].Filled && !battle[candidate].Hidden && battle[candidate].Hp>0 && ((candidate<3 || !battle[candidate].Mounted?battle[candidate].Character.Status7c:battle[candidate].Character.Gear.Status7c)&0xc000)==0){alive=true;break;}
             if(!alive)return CommandResult.Success;
         }
-        if(!TurnEndResults(a,out int hp,out int ep,out int fuel))return CommandResult.Success;
+        if(!TurnEndResults(a,out int hp,out int ep,out int fuel,battle.Program.BoosterFuelStatus82,participant.Mounted))return CommandResult.Success;
         for(int result=0;result<3;result++)
         {
             int amount=result==0?hp:result==1?ep:fuel;if(amount==0)continue;
@@ -409,15 +409,22 @@ public sealed partial class XenogearsCombatRules
     /// <summary>8009ada0(slot, out): the turn-end amounts of an entity, false for a fallen one (+7c bit 8000h) or one with
     /// none of the conditions (an amount can still be 0). HP: +7c bit 800h, a twentieth of +4e; EP: +80 bit 200h or Gear
     /// +7c bit 200h (+120h), a twentieth of +52; fuel: a fiftieth of the tank (+deh) for Gear +7c bit 80h plus one for
-    /// Gear +80 bit 8000h (+124h).</summary>
-    public static bool TurnEndResults(CharacterState a,out int hp,out int ep,out int fuel)
+    /// Gear +80 bit 8000h (+124h). The rebalanced program (8009aeb4 -> 8009cbc4) charges the second fiftieth for any bit
+    /// of Gear +82h (+126h) on a mounted entity (+15ah bit 80h), then Gear +82h bit 4 makes the whole fuel amount 0, else
+    /// bit 1 takes a quarter off it, else bit 2 a half (the generators).</summary>
+    public static bool TurnEndResults(CharacterState a,out int hp,out int ep,out int fuel,bool generators=false,bool mounted=false)
     {
         hp=ep=fuel=0;if((a.Status7c&0x8000)!=0)return false;
         var g=a.Gear;bool any=false;int tank=unchecked((ushort)g.MaxFuel);
         if((a.Status7c&0x800)!=0){hp=unchecked((ushort)a.CombatMaxHp)/20;any=true;}
         if((a.Status80&0x200)!=0 || (g.Status7c&0x200)!=0){ep=unchecked((ushort)a.CombatMaxEp)/20;any=true;}
         if((g.Status7c&0x80)!=0){fuel=tank/50;any=true;}
-        if((g.Status80&0x8000)!=0){fuel+=tank/50;any=true;}
+        if(!generators){if((g.Status80&0x8000)!=0){fuel+=tank/50;any=true;}}
+        else if(g.Status82!=0 && mounted)
+        {
+            fuel+=tank/50;any=true;int saver=g.Status82;
+            fuel=(saver&4)!=0?0:(saver&1)!=0?fuel-(fuel>>2):(saver&2)!=0?fuel-(fuel>>1):fuel;
+        }
         return any;
     }
 
