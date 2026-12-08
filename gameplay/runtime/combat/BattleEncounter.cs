@@ -245,6 +245,9 @@ public sealed partial class BattleEncounter
                                 // technique is selected (SelectAbilityTargets), not here, so the encounter loads every learned ability.
                                 int ability=technique.GetProperty("ability").GetInt32(),record=technique.GetProperty("record").GetInt32(),cost=technique.GetProperty("cost").GetInt32(),animation=technique.GetProperty("animation").GetInt32(),descriptor=technique.GetProperty("descriptor").GetInt32();
                                 if((uint)ability>=16 || (uint)record>=profile.GetProperty("records").GetArrayLength() || profile.GetProperty("records")[record].ValueKind==JsonValueKind.Null || cost<0 || animation<0 || (descriptor&~0xffff)!=0 || _techniques[slot][gear<0?0:1][ability]!=null)throw new ArgumentException("Invalid original technique definition.");
+                                var recordDescriptors=gear<0?actor.RecordDescriptors:actor.GearRecordDescriptors;
+                                if((uint)record>=(uint)recordDescriptors.Length)throw new ArgumentException($"Ability {ability} names record {record}, past the {recordDescriptors.Length} records of a slot's block.");
+                                recordDescriptors[record]=descriptor;
                                 _techniques[slot][gear<0?0:1][ability]=new(record,animation,cost,descriptor,technique.TryGetProperty("prepare",out var prepare)?prepare.GetInt32():-1);
                             }
                             if(gear>=0 && profile.TryGetProperty("gear_attacks",out var gearAttacks))

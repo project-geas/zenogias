@@ -19,6 +19,8 @@ public sealed partial class BattleEncounter
     /// <summary>Installed command metadata for an actual own-party body, without changing current command ownership.</summary>
     public ReadOnlySpan<BattleTechnique?> TechniquesFor(BattleParticipant actor) => ReferenceEquals(World.Battle,State) && actor.Slot is >=0 and <3 &&
         ReferenceEquals(State[actor.Slot],actor) && actor.Filled?_techniques[actor.Slot][actor.Mounted?1:0]:[];
+    /// <summary>The descriptor the selection takes: the record's word in the slot's block (8009ab38 / 8009ac48 rewrite it).</summary>
+    public static int TechniqueDescriptor(BattleParticipant actor,BattleTechnique technique)=>(actor.Mounted?actor.GearRecordDescriptors:actor.RecordDescriptors)[technique.Record];
     public bool TechniqueAvailable(int ability)
     {
         if((uint)ability>=16 || Techniques.Length!=16 || Techniques[ability] is not { } technique)return false;
@@ -104,7 +106,7 @@ public sealed partial class BattleEncounter
             if(techniques)
             {
                 if(!TechniqueAvailable(index))return false;
-                selection.Technique=index;selection.Descriptor=Techniques[index]!.Value.Descriptor;
+                selection.Technique=index;selection.Descriptor=TechniqueDescriptor(State[State.Cycle.Slot],Techniques[index]!.Value);
             }
             else
             {

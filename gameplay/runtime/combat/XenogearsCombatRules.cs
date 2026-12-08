@@ -43,6 +43,42 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
         return true;
     }
 
+    /// <summary>
+    /// 8009ab38: with the Def Up mark (entity +88h bit 400h on foot, Gear +80h bit 2000h mounted) the slot's ether records
+    /// target every candidate (descriptor 1): Gear records 21 and 23..28 mounted, on-foot records 22 and 24..32 otherwise.
+    /// The rebalanced program (8009abb0) drops the mounted branch and, for command loadout 3, rewrites on-foot records 25,
+    /// 26 and 28..31 only.
+    /// </summary>
+    internal static void SpreadDescriptors(BattleState battle, BattleParticipant slot) => RewriteDescriptors(battle, slot, false);
+
+    /// <summary>
+    /// 8009ac48: the same records go back to 2000h (one target of either side) and the mark is cleared (Gear +80h mounted,
+    /// entity +88h on foot). The rebalanced program (8009ace8) writes on-foot records 28..31 back to 2000h and 25 / 26 to
+    /// 4000h for command loadout 3, and clears entity +88h bit 400h in every case (mounted too).
+    /// </summary>
+    internal static void RestoreDescriptors(BattleState battle, BattleParticipant slot) => RewriteDescriptors(battle, slot, true);
+
+    private static void RewriteDescriptors(BattleState battle, BattleParticipant slot, bool restore)
+    {
+        var c = slot.Character;
+        if (!(slot.Mounted ? (c.Gear.Status80 & 0x2000) != 0 : (c.Status88 & 0x400) != 0)) return;
+        int word = restore ? 0x2000 : 1;
+        if (battle.Program.DefUpDescriptors && c.CommandLoadout == 3)
+        {
+            for (int record = 28; record <= 31; record++) slot.RecordDescriptors[record] = word;
+            slot.RecordDescriptors[25] = slot.RecordDescriptors[26] = restore ? 0x4000 : 1;
+        }
+        else if (slot.Mounted && !battle.Program.DefUpDescriptors)
+        {
+            slot.GearRecordDescriptors[21] = word;
+            for (int record = 23; record <= 28; record++) slot.GearRecordDescriptors[record] = word;
+            if (restore) c.Gear.Status80 &= 0xdfff;
+            return;
+        }
+        else for (int record = 22; record <= 32; record++) if (record != 23) slot.RecordDescriptors[record] = word;
+        if (restore) c.Status88 &= 0xfbff;
+    }
+
     /// <summary>The word whose bit 8000h is the Booster on the cockpit panel (8009a61c / rebalanced 8009a60c): Gear +80h, or +82h.</summary>
     internal static int BoosterWord(BattleState battle, GearState gear) => battle.Program.BoosterLampStatus82 ? gear.Status82 : gear.Status80;
 
@@ -433,6 +469,9 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
                 // the recipient loop for a loadout-1 Ether caster. Kind 2's 80095a78 does not read the failed-cast byte:
                 // selector and duration still execute; the Gear physical handler divides by three (8009d2b4).
                 battle.EtherCastFailed = false;
+                // 800942c0 (on foot) and 8009c23c (a Gear): 8009ac48(actor, 1) before the cast roll, for an ether record.
+                bool ether = (uint)action.DamageRecord < profile.EtherCastBonuses.Length && profile.EtherCastBonuses[action.DamageRecord] >= 0;
+                if (ether) RestoreDescriptors(battle, participant);
                 if (actor.CommandLoadout == 1 &&
                     (uint)action.DamageRecord < profile.EtherCastBonuses.Length &&
                     profile.EtherCastBonuses[action.DamageRecord] is >= 0 and var castBonus)
@@ -458,6 +497,8 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
                 }
                 // 8009c474..8009c494: after the recipient loop a command-loadout-4 Gear attacker spends ammunition (8009e788).
                 if (participant.Mounted && actor.CommandLoadout == 4) ConsumeGearAmmunition(world, actor.Gear, action.DamageRecord);
+                // 80094254 / 800942f8 (after the Gear driver) and 8009461c (after the on-foot loop): 8009ab38(actor).
+                SpreadDescriptors(battle, participant);
                 aggregate.CopyTo(battle.Damage);
                 DescribeAttack(battle, participant, profile, evaluated, action.DamageRecord);
                 if (queue.Program == BattleProgram.PlayerAttack && participant.Slot < 3)
@@ -1019,11 +1060,7 @@ public sealed partial class XenogearsCombatRules : ICombatRules<XenoWorld, Comba
                 // foot (8009acb4) the descriptors of its on-foot records 22 and 24..32 become 2000h (8009ad4c..8009ad84, as the
                 // item path does) and the bit is cleared; mounted, with entity +124h (Gear +80h) bit 2000h, its Gear records 21
                 // and 23..28 get 2000h (8009acfc..8009ad34) and that bit is cleared (8009ad38..8009ad48).
-                if(t.CommandLoadout==2 && (arguments.AttackFlags&0x100)!=0)
-                {
-                    if(target.Mounted){if((t.Gear.Status80&0x2000)!=0){target.GearAbilityTargets[21]=0x2000;for(int index=23;index<=28;index++)target.GearAbilityTargets[index]=0x2000;t.Gear.Status80&=0xdfff;}}
-                    else if((t.Status88&0x400)!=0){for(int index=22;index<=32;index++)if(index!=23)target.AbilityTargets[index]=0x2000;t.Status88&=0xfbff;}
-                }
+                if(t.CommandLoadout==2 && (arguments.AttackFlags&0x100)!=0)RestoreDescriptors(battle,target);
                 // Then clear the five active pilot status banks; the amount uses the pilot maximum even for a mounted target.
                 t.Status7c=t.Status80=t.Status84=t.Status88=t.Status8c=0;
                 packet.Type=2;packet.Amount=unchecked((ushort)t.CombatMaxHp)*arguments.Power/10;

@@ -102,6 +102,9 @@ public sealed record BattleProgramVariants
     /// <summary>80097f5c..80098044: the party setup adds record +20h..+24h (the Drives) to attack, defence, agility, ether and ether defence.</summary>
     public bool NewDrives { get; init; }
 
+    /// <summary>8009abb0 / 8009ace8 (8009ab38, 8009ac48): the Def Up descriptor rewrite covers command loadout 3's records.</summary>
+    public bool DefUpDescriptors { get; init; }
+
     public static BattleProgramVariants Read(BattleOverlayTables overlay)
     {
         if (overlay.IsJapanese) return Retail;
@@ -188,6 +191,9 @@ public sealed record BattleProgramVariants
             NewDrives = Site(overlay, [],
                 new("4add6f5108df8257ead94fb47fc65a130f9d9a80ebdcd912bea21439e4bb79fb", 0x80097f5c, 0x80098044),
                 new("90f2c293f91c40204f64f18de05a5dd9f1e387adf71533de1d1fe3144c19812e", 0x80097f5c, 0x80098044)) == 1,
+            DefUpDescriptors = Site(overlay, [],
+                new("a4d157d8c943eed59995df932f5d7da69e6e4bc723116bfc6215c41729f9cc6f", 0x8009abb0, 0x8009ac04, 0x8009ace8, 0x8009ad4c),
+                new("84898a1585620e89dd4c45f9ba308766533ae86a14f175fa4b727b4f4047ca59", 0x8009abb0, 0x8009ac04, 0x8009ace8, 0x8009ad4c)) == 1,
         };
     }
 

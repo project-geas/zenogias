@@ -118,7 +118,7 @@ internal static class ItemContracts
             if (kind=="effect")
             {
                 state.Items.Message=itemInput.GetProperty("message").GetInt32();int target=test.GetProperty("target").GetInt32();
-                foreach (var value in source.GetProperty("battle").GetProperty("ability_targets").GetProperty(target.ToString()).EnumerateObject()) state[target].AbilityTargets[int.Parse(value.Name)]=value.Value.GetInt32();
+                foreach (var value in source.GetProperty("battle").GetProperty("ability_targets").GetProperty(target.ToString()).EnumerateObject()) state[target].RecordDescriptors[int.Parse(value.Name)]=value.Value.GetInt32();
                 var raw=test.GetProperty("record");int descriptor=raw[4].GetInt32()|(raw[5].GetInt32()<<8),flags=raw[10].GetInt32()|(raw[11].GetInt32()<<8),mask=raw[12].GetInt32()|(raw[13].GetInt32()<<8);
                 var command=new CombatCommand(CombatOperation.ItemEffect,state[0],state[target],ModifierTarget:state[3],Item:new(descriptor,raw[8].GetInt32(),flags,mask,0));bool apply=test.GetProperty("apply").GetBoolean();
                 long before=GC.GetAllocatedBytesForCurrentThread();result=executor.ExecuteImmediate(world,command);
@@ -128,7 +128,7 @@ internal static class ItemContracts
             else if (kind=="transaction")
             {
                 state.Items.Message=itemInput.GetProperty("message").GetInt32();
-                foreach (var actor in source.GetProperty("battle").GetProperty("ability_targets").EnumerateObject()) foreach (var mode in actor.Value.EnumerateObject()) state[int.Parse(actor.Name)].AbilityTargets[int.Parse(mode.Name)]=mode.Value.GetInt32();
+                foreach (var actor in source.GetProperty("battle").GetProperty("ability_targets").EnumerateObject()) foreach (var mode in actor.Value.EnumerateObject()) state[int.Parse(actor.Name)].RecordDescriptors[int.Parse(mode.Name)]=mode.Value.GetInt32();
                 var itemView=itemInput.GetProperty("inventory");state.Items.Count=itemView.GetProperty("count").GetInt32();var order=itemView.GetProperty("order");for (int index=0;index<48;index++) state.Items.Order[index]=order[index].GetInt32();
                 var raw=test.GetProperty("record");var definition=new BattleItem(raw[4].GetInt32()|(raw[5].GetInt32()<<8),raw[8].GetInt32(),raw[10].GetInt32()|(raw[11].GetInt32()<<8),raw[12].GetInt32()|(raw[13].GetInt32()<<8),raw[14].GetInt32()|(raw[15].GetInt32()<<8));
                 var command=new CombatCommand(CombatOperation.ItemTransaction,state[4],state[3],Mask:test.GetProperty("mask").GetInt32(),Variable:state.Items.Item,ModifierTarget:state[3],Item:definition);
@@ -169,7 +169,7 @@ internal static class ItemContracts
                         "heal_base_stats"=>state.HealBaseStats,
                         "hp_changed"=>state.HpChanged[int.Parse(path[2].GetString()!)],
                         "items"=>path[2].GetString() switch { "inventory"=>path[3].GetString()=="order"?state.Items.Order[int.Parse(path[4].GetString()!)]:state.Items.Count,"batch"=>state.Items.EffectId, "message"=>state.Items.Message,"result_mask"=>state.Items.ResultMask,"consume_completed"=>state.Items.ConsumeCompleted,"consume_failed"=>state.Items.ConsumeFailed,_=>throw new Exception("Unknown item assertion.") },
-                        "ability_targets"=>path.GetArrayLength()==4?state[int.Parse(path[2].GetString()!)].AbilityTargets[int.Parse(path[3].GetString()!)]:state[int.Parse(path[2].GetString()!)].AbilityTargets,
+                        "ability_targets"=>path.GetArrayLength()==4?state[int.Parse(path[2].GetString()!)].RecordDescriptors[int.Parse(path[3].GetString()!)]:state[int.Parse(path[2].GetString()!)].RecordDescriptors,
                         _=>throw new Exception("Unknown battle item assertion.") };
                 }
                 else

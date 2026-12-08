@@ -58,10 +58,12 @@ public sealed class BattleParticipant
     /// (offset not ffffh, 801e4994 / 801e49c0). The reaction (80079b38) and the end-of-turn pass (80079c9c) test them;
     /// CopyEnemy copies them.</summary>
     public bool ReactionProgram, EndTurnProgram;
-    public readonly int[] AbilityTargets=new int[38];
-    /// <summary>Descriptor words of the slot's Gear records (800c34b0 + 2228h + slot*690h + record*28h) that 8009ac48 rewrites
-    /// to 2000h (records 21 and 23..28); encounter-local like <see cref="AbilityTargets"/>.</summary>
-    public readonly int[] GearAbilityTargets=new int[42];
+    /// <summary>Descriptor words (record +0) of the slot's on-foot records (800c34b0 + 1058h + slot*690h + record*28h), loaded
+    /// from its abilities' records: the technique selection reads them (80083f70), and 8009ab38 / 8009ac48 rewrite them
+    /// (<see cref="XenogearsCombatRules.SpreadDescriptors"/>). Encounter-local.</summary>
+    public readonly int[] RecordDescriptors=new int[38];
+    /// <summary>The same words of the slot's Gear records (800c34b0 + 2228h + slot*690h + record*28h).</summary>
+    public readonly int[] GearRecordDescriptors=new int[42];
     public int Readiness, ReadinessSaved, ReadinessHalf, ReadinessReady;
     /// <summary>Retail entity+148h/149h/54h: a party Gear's attack level, its learned ceiling and Hyper gauge. They exist only for this encounter.</summary>
     public int AttackLevel, MaxAttackLevel, HyperGauge;
