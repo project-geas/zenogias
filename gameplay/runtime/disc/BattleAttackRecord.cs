@@ -160,7 +160,10 @@ public static class BattleAttackRecord
         }
         if (kind == 2 && ((flags & ~0x4480) == 0 || flags is 0x0101 or 0x8101))
         {
-            if ((flags & 0x100) != 0 && attack[0x1d] is not (0 or 2 or 5 or 7 or 9)) return (null, "Unconverted Ether status group.");
+            // A group of 10 or more skips both of 80097964's tables (80097a04, 80097bd0) and 8009b684's (8009b688): the call
+            // succeeds with no bit, notice or timer (800995a0 keeps none). The Perfect Works Chu-Chu record 23 (group c0h,
+            // mask 0) is one. Groups 1, 3, 4, 6 and 8 have table entries the rules do not model.
+            if ((flags & 0x100) != 0 && attack[0x1d] is not (0 or 2 or 5 or 7 or 9 or >= 10)) return (null, "Unconverted Ether status group.");
             // 80095a78: 80097964(accuracy +1ch, group +1dh, mask +1eh), then 800995a0 stores duration 5 (flag 4000h) or the power.
             fields.Add(("power", attack[0x11])); fields.Add(("accuracy", attack[0x1c])); fields.Add(("group", attack[0x1d])); fields.Add(("mask", U16(attack, 0x1e)));
             if (flags != 0) fields.Add(("attack_flags", flags));
