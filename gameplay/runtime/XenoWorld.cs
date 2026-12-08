@@ -113,6 +113,11 @@ public sealed partial class CharacterState(int id)
     public int WeaponId, WeightBase, WeightExtra;
     /// <summary>Record bytes +0x28..0x2c, +0x2e..0x31: what the equipped accessories add; rebuilt by the menu's recalculation (801e36d4).</summary>
     public int AttackBonus, DefenceBonus, AgilityBonus, EtherBonus, EtherDefenceBonus, HitBonus, EvadeBonus, Bonus30, Bonus31;
+    /// <summary>Record +0x20..0x24: the Perfect Works Drives (attack, defence, ether, ether defence, agility), which its menu
+    /// programs write and its battle setup adds (80097f6c..80097ffc, <see cref="FoldDrives"/>). New Game holds zeros.</summary>
+    public int DriveAttack, DriveDefence, DriveEther, DriveEtherDefence, DriveAgility;
+    /// <summary>This encounter's setup adds the Drives (the rebalanced battle program).</summary>
+    internal bool FoldDrives;
     /// <summary>Record +0 (u16), +2, +3 copied from the equipped weapon, and +0x18, +0x1a, +0x1b from the second one (command loadout 4).</summary>
     public int WeaponTrait0, WeaponTrait2, WeaponTrait3, SecondWeaponTrait0, SecondWeaponTrait2, SecondWeaponTrait3;
     /// <summary>Record +0x79: the tenths digit of the body weight (801d78b8).</summary>
@@ -184,7 +189,7 @@ public sealed partial class CharacterState(int id)
         }
         InEncounter = false;Gear.EndEncounter();
         _combatMaxHpDelta = _combatMaxEpDelta = 0;
-        _foldCombatBonuses = false;
+        _foldCombatBonuses = false; FoldDrives = false;
         _combatAttackDelta = _combatDefenceDelta = _combatAgilityDelta = _combatEtherDelta =
             _combatEtherDefenceDelta = _combatHitDelta = _combatEvadeDelta = 0;
         // Guard lasts until this actor's next turn, or until the encounter retires.

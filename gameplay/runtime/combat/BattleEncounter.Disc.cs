@@ -44,6 +44,16 @@ public sealed partial class BattleEncounter
         var overlay=new BattleOverlayTables(disc);
         encounter.State.FootDamageCap=overlay.FootDamageCap;encounter.State.GearDamageCap=overlay.GearDamageCap;encounter.State.Program=Xeno.Disc.BattleProgramVariants.Read(overlay);
         XenogearsCombatRules.BattleStartRecords(world,encounter.State);
+        // 80097f6c..80097ffc: the rebalanced setup adds record +20h..+24h (the Drives) to the party's battle stats.
+        // The fold precedes the command-loadout-7 Gear rebuild (800986d8), which the constructor ran: it runs again over the
+        // folded stats (it only assigns from the entity).
+        if(encounter.State.Program.NewDrives)
+            for(int slot=0;slot<3;slot++)
+                if(encounter.State[slot].Filled)
+                {
+                    var member=encounter.State[slot].Character;member.FoldDrives=true;
+                    if(member.CommandLoadout==7)XenogearsCombatRules.RebuildLoadoutSevenGear(member);
+                }
         if (DiscEvent(disc,source) is { } battleEvent) encounter.InstallEvent(battleEvent.Program,battleEvent.Messages);
         return encounter;
     }

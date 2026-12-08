@@ -98,6 +98,11 @@ public sealed partial class CharacterState
         writer.WriteNumber(nameof(WeightBase),WeightBase);
         writer.WriteNumber(nameof(WeightExtra),WeightExtra);
         writer.WriteNumber(nameof(AttackBonus),AttackBonus);
+        writer.WriteNumber(nameof(DriveAttack),DriveAttack);
+        writer.WriteNumber(nameof(DriveDefence),DriveDefence);
+        writer.WriteNumber(nameof(DriveEther),DriveEther);
+        writer.WriteNumber(nameof(DriveEtherDefence),DriveEtherDefence);
+        writer.WriteNumber(nameof(DriveAgility),DriveAgility);
         writer.WriteNumber(nameof(DefenceBonus),DefenceBonus);
         writer.WriteNumber(nameof(AgilityBonus),AgilityBonus);
         writer.WriteNumber(nameof(EtherBonus),EtherBonus);
@@ -184,6 +189,11 @@ public sealed partial class CharacterState
             WeightBase=source.GetProperty(nameof(WeightBase)).GetInt32(),
             WeightExtra=source.GetProperty(nameof(WeightExtra)).GetInt32(),
             AttackBonus=Optional(source,nameof(AttackBonus)),
+            DriveAttack=Optional(source,nameof(DriveAttack)),
+            DriveDefence=Optional(source,nameof(DriveDefence)),
+            DriveEther=Optional(source,nameof(DriveEther)),
+            DriveEtherDefence=Optional(source,nameof(DriveEtherDefence)),
+            DriveAgility=Optional(source,nameof(DriveAgility)),
             DefenceBonus=Optional(source,nameof(DefenceBonus)),
             AgilityBonus=Optional(source,nameof(AgilityBonus)),
             EtherBonus=Optional(source,nameof(EtherBonus)),

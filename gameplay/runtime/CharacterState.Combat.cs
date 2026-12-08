@@ -13,32 +13,34 @@ public sealed partial class CharacterState
 
     public int CombatAttack
     {
-        get => !InEncounter ? Attack : unchecked((byte)(Attack + (_foldCombatBonuses ? AttackBonus : 0) + _combatAttackDelta));
+        get => !InEncounter ? Attack : unchecked((byte)(Attack + (_foldCombatBonuses ? AttackBonus + (FoldDrives ? DriveAttack : 0) : 0) + _combatAttackDelta));
         set { if (InEncounter) _combatAttackDelta = unchecked((byte)(_combatAttackDelta + value - CombatAttack)); else Attack = value; }
     }
 
     public int CombatDefence
     {
-        get => !InEncounter ? Defence : unchecked((byte)(Defence + (_foldCombatBonuses ? DefenceBonus : 0) + _combatDefenceDelta));
+        get => !InEncounter ? Defence : unchecked((byte)(Defence + (_foldCombatBonuses ? DefenceBonus + (FoldDrives ? DriveDefence : 0) : 0) + _combatDefenceDelta));
         set { if (InEncounter) _combatDefenceDelta = unchecked((byte)(_combatDefenceDelta + value - CombatDefence)); else Defence = value; }
     }
 
     public int CombatEther
     {
-        get => !InEncounter ? Ether : unchecked((byte)(Ether + (_foldCombatBonuses ? EtherBonus : 0) + _combatEtherDelta));
+        get => !InEncounter ? Ether : unchecked((byte)(Ether + (_foldCombatBonuses ? EtherBonus + (FoldDrives ? DriveEther : 0) : 0) + _combatEtherDelta));
         set { if (InEncounter) _combatEtherDelta = unchecked((byte)(_combatEtherDelta + value - CombatEther)); else Ether = value; }
     }
 
     public int CombatEtherDefence
     {
-        get => !InEncounter ? EtherDefence : unchecked((byte)(EtherDefence + (_foldCombatBonuses ? EtherDefenceBonus : 0) + _combatEtherDefenceDelta));
+        get => !InEncounter ? EtherDefence : unchecked((byte)(EtherDefence + (_foldCombatBonuses ? EtherDefenceBonus + (FoldDrives ? DriveEtherDefence : 0) : 0) + _combatEtherDefenceDelta));
         set { if (InEncounter) _combatEtherDefenceDelta = unchecked((byte)(_combatEtherDefenceDelta + value - CombatEtherDefence)); else EtherDefence = value; }
     }
 
-    /// <summary>The initial party byte is capped at 16; later native entity writes are not recapped.</summary>
+    /// <summary>The initial party byte is capped at 16; later native entity writes are not recapped. The rebalanced setup
+    /// reaches the cap (80098044) with $v1 holding entity +2fh instead of the entity, so it reads and writes low RAM; the cap
+    /// is kept as its stated intent (the code it jumps back to is the retail cap of entity +5ah).</summary>
     public int CombatAgility
     {
-        get => !InEncounter ? Agility : unchecked((byte)((_foldCombatBonuses ? Math.Min(16, (int)unchecked((byte)(Agility + AgilityBonus))) : Agility) + _combatAgilityDelta));
+        get => !InEncounter ? Agility : unchecked((byte)((_foldCombatBonuses ? Math.Min(16, (int)unchecked((byte)(Agility + AgilityBonus + (FoldDrives ? DriveAgility : 0)))) : Agility) + _combatAgilityDelta));
         set { if (InEncounter) _combatAgilityDelta = unchecked((byte)(_combatAgilityDelta + value - CombatAgility)); else Agility = value; }
     }
 

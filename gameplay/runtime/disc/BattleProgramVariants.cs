@@ -99,6 +99,9 @@ public sealed record BattleProgramVariants
     /// <summary>80094390..800943a8 with 8009b368: Billy's records 4 and 5 take the equipped ammunition's element (both patched programs).</summary>
     public bool AmmunitionElement { get; init; }
 
+    /// <summary>80097f5c..80098044: the party setup adds record +20h..+24h (the Drives) to attack, defence, agility, ether and ether defence.</summary>
+    public bool NewDrives { get; init; }
+
     public static BattleProgramVariants Read(BattleOverlayTables overlay)
     {
         if (overlay.IsJapanese) return Retail;
@@ -182,6 +185,9 @@ public sealed record BattleProgramVariants
             AmmunitionElement = Site(overlay, [],
                 new("5226b404df5bf059f309ae58f86325ef21e24b2ef4d6006660bd1fee1610261f", 0x80094390, 0x800943a8, 0x8009b368, 0x8009b3ac),
                 new("b2f5cccdb281b2062a7a47e2d010b7e5b70f6cddf0ef173437ea4966992cff5c", 0x80094390, 0x800943a8, 0x8009b368, 0x8009b3ac)) == 1,
+            NewDrives = Site(overlay, [],
+                new("4add6f5108df8257ead94fb47fc65a130f9d9a80ebdcd912bea21439e4bb79fb", 0x80097f5c, 0x80098044),
+                new("90f2c293f91c40204f64f18de05a5dd9f1e387adf71533de1d1fe3144c19812e", 0x80097f5c, 0x80098044)) == 1,
         };
     }
 
