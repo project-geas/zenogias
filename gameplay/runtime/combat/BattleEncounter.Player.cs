@@ -157,6 +157,9 @@ public sealed partial class BattleEncounter
             amount&=0xffff;if(actor.AttackLevel is >=1 and <=3)amount=(amount+actor.AttackLevel*20)&0xffff;
             gear.Fuel=Math.Min(gear.MaxFuel,(gear.Fuel+amount)&0xffff);
         }
+        // The rebalanced Defend (80081538 -> 8009b3ac) first sets +2e3, so the turn's remaining AP is banked at its end
+        // as a Combo's is (800809c4); the Gear ring's Charge (80082d84) does not.
+        else if(State.Program.DefendBanksAp)State.FormationCommitted=true;
         // 8008154c / 80082e20: after the guard 8009aa44 the command phase no longer counts (+2ea = 0).
         XenogearsCombatRules.Guard(State,actor);State.Controls.CommandCounts=false;State.Cycle.Completed=State.Cycle.Requested;return true;
     }

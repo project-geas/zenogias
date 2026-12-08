@@ -104,8 +104,8 @@ public sealed partial class GearVm
         });
         // 3c 800aca04: word = ticks << 8 | sound; the argument names the set (800ae220).
         Set(0x3c, (c, f) => { int word = f.U16(); Host.FadeSound(c, f.Argument, word & 0xff, word >> 8); });
-        // 3f 800acbcc: 800bf6cc (the running action's hit publication).
-        Set(0x3f, (_, _) => Host.HitCue());
+        // 3f 800acbcc: 800bf6cc (the running action's hit publication); a Perfect Works build then clears 800c2048.
+        Set(0x3f, (_, _) => { Host.HitCue(); Host.ClearCameraSkip(); });
         // 4a 800ace70: argument fb: the root moves toward the goal to +8e from it (each axis goal + d*+8e/(distance+1));
         // else the root x/z = the selected combatant's home (800c3eb0 +0e/+10, u16).
         Set(0x4a, (c, f) =>

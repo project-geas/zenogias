@@ -227,6 +227,9 @@ public sealed class BattleState
     public int FootDamageCap = 9999, GearDamageCap = 9999;
     /// <summary>The battle program's rewritten sites the installed disc holds (retail unless a patch rewrote them).</summary>
     public Xeno.Disc.BattleProgramVariants Program = Xeno.Disc.BattleProgramVariants.Retail;
+    /// <summary>800c2048 (Perfect Works builds): the byte enemy AI command 01 last stored (<see cref="Xeno.Disc.BattleProgramVariants.AiCameraSkipOperand"/>);
+    /// Gear opcode 3f clears it and opcode 68 skips the camera tracks while it is set.</summary>
+    public int CameraSkip;
     public int CurrentDrawingRecipient=>DrawingRecipient<0?Queue.Playback.Current.Target:DrawingRecipient;
     public int NextDrawingRecipient
     {

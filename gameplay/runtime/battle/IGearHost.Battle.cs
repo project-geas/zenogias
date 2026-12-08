@@ -54,6 +54,11 @@ public partial interface IGearHost
     /// <summary>800bf6cc: while an action runs (800c3610) its hit display / damage publication (800bd2e4); 3f and
     /// timeline record 6.</summary>
     void HitCue() => throw new GearProgramException("The Gear host does not model HitCue (800bf6cc).");
+    /// <summary>Perfect Works builds, 800acbd0: 3f clears the enemy AI's camera skip byte 800c2048 after the hit cue. A host
+    /// without an encounter has none.</summary>
+    void ClearCameraSkip() { }
+    /// <summary>Perfect Works builds, 800adbf4: 68 does nothing while 800c2048 is set, and clears it.</summary>
+    bool TakeCameraSkip() => false;
     /// <summary>u16 at the arena configuration (800658c8) + offset (5a 59: points +47c/+482 per 12-byte entry).</summary>
     int ArenaWord(int offset) => throw new GearProgramException("The Gear host does not model ArenaWord (800658c8).");
     /// <summary>800d39e4: the ability resource (directory 14 entry) the next 73 casts: 71 sets it, as does a mounted actor's

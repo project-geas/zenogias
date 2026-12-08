@@ -56,8 +56,10 @@ public sealed partial class GearVm
             camera.SetTrack(TrackPool, track, (f.Argument & 0x1f) + 2, id, start, 0, 0, goal, 0, 0, updates);
         });
         // 68 800adbf4: the tracks start (BattleCamera.StartTracks) with the yaws ratan2 of the drawn target - eye (x, z).
+        // A Perfect Works build first skips the instruction while the enemy AI's 800c2048 is set, clearing it.
         Set(0x68, (_, _) =>
         {
+            if (Host.TakeCameraSkip()) return;
             var camera = Host.Camera;
             int dx = camera.Target.X - camera.Eye.X, dz = camera.Target.Z - camera.Eye.Z;
             camera.StartTracks(TrackPool, Atan(dx, dz));

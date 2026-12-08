@@ -23,8 +23,15 @@ public sealed partial class EnemyAiInterpreter
             if (table[code] is not null) throw new InvalidOperationException($"Enemy AI command {code:x2} already has a handler.");
             table[code] = handler;
         }
-        // 8007a828: context[cursor*8 + a] = b; a type byte (a == 0) closes the row and advances the cursor.
-        On(0x01, static ai => { ai.SetRowContext(ai.A, ai.B); if (ai.A == 0) ai.Cursor++; });
+        // 8007a828: context[cursor*8 + a] = b; a type byte (a == 0) closes the row and advances the cursor. The bug-fix
+        // program also stores operand c into 800c2048 (8007a854: lbu 3(a2)); the rebalanced one stores the byte after the
+        // instruction (lbu 4(a2), the next instruction's code).
+        On(0x01, static ai =>
+        {
+            ai.SetRowContext(ai.A, ai.B);
+            if (ai.Battle.Program.AiCameraSkipOperand != 0) ai.Battle.CameraSkip = ai.Byte(ai.Battle.Program.AiCameraSkipOperand);
+            if (ai.A == 0) ai.Cursor++;
+        });
         // 8007a874: context[cursor*8 + a] = byte[b].
         On(0x02, static ai => ai.SetRowContext(ai.A, ai.Bytes(ai.B)));
         // 8007a900: byte[a] = b.

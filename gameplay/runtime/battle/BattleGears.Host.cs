@@ -57,6 +57,13 @@ public sealed partial class BattleGears
     }
     /// <summary>800bf6cc: the action's hit display; the battle's receipt carries the damage, the interface shows it.</summary>
     public void HitCue() { Hits++; HitDisplay?.Invoke(); }
+    public void ClearCameraSkip() { if (_encounter.State.Program.GearVmCameraSkip) _encounter.State.CameraSkip = 0; }
+    public bool TakeCameraSkip()
+    {
+        var state = _encounter.State;
+        if (!state.Program.GearVmCameraSkip || state.CameraSkip == 0) return false;
+        state.CameraSkip = 0; return true;
+    }
     /// <summary>800c4000 + (800c360c - 1) * 48h + slot: the current record's result byte for the slot (the playback's).</summary>
     public int ActionResult(int slot) => (Results ?? throw new GearProgramException("The Gear host has no action records (800c4000) connected."))(slot);
     /// <summary>The playback's answers: the result byte of the current record for a slot, and the hit display (800bd2e4).</summary>

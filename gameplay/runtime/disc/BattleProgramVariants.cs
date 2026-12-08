@@ -72,6 +72,18 @@ public sealed record BattleProgramVariants
     /// <summary>80098a88 (battle start 8009892c): Weltall's +74h power attribute before progress bbh (rebalanced: 16, not 10).</summary>
     public bool WeltallPowerRebalanced { get; init; }
 
+    /// <summary>8007a854 (enemy AI command 01): the operand byte stored into 800c2048 (0 none, 3 bug-fix, 4 rebalanced).</summary>
+    public int AiCameraSkipOperand { get; init; }
+    /// <summary>800acbd0..800acbdc and 800adbf4..800adc94: Gear opcodes 3f / 68 clear and honour 800c2048.</summary>
+    public bool GearVmCameraSkip { get; init; }
+
+    /// <summary>80081538 (on-foot Defend): the rebalanced program calls 8009b3ac, which sets +2e3h (bank the turn's AP)
+    /// before the guard. The bug-fix program holds the cave but still calls 8009aa44.</summary>
+    public bool DefendBanksAp { get; init; }
+
+    /// <summary>80075e4c..80075e90 with 8009cc08: the idle gauge's booster colour also reads a mounted Gear's +82h.</summary>
+    public bool GaugeReadsGearStatus { get; init; }
+
     public static BattleProgramVariants Read(BattleOverlayTables overlay)
     {
         if (overlay.IsJapanese) return Retail;
@@ -123,6 +135,20 @@ public sealed record BattleProgramVariants
             WeltallPowerRebalanced = Site(overlay, [],
                 new("44389d84c934caf834bfdf4a87705386e7c7d6888f75f63f23996265e9616be4", 0x80098a88, 0x80098a8c),
                 new("6d0591bc8703c941d2ec6ca8fa68f459a9cb415ea7f22a6f4ca34ace6deb1d16", 0x80098a88, 0x80098a8c)) == 1,
+            AiCameraSkipOperand = Site(overlay, [],
+                new("eed86377cf11a7cd5e3b2fb1346e2f343cceff9c6b4ccbb56207397dfc5f0d9a", 0x8007a854, 0x8007a868),
+                new("06701a8907bfa44c86153edc25e96480805e29e582003ff4f164466be995d94b", 0x8007a854, 0x8007a868),
+                new("a34f4f4b18d2d6c3a7e1500660d9cd77d8ff792bde56900dc07bf61b8d83474c", 0x8007a854, 0x8007a868)) switch { 1 => 3, 2 => 4, _ => 0 },
+            GearVmCameraSkip = Site(overlay, [],
+                new("e4ac97907d2632191ce27409d32eeafe07c68cc9708ea6599b76766b33619e56", 0x800acbd0, 0x800acbdc, 0x800adbf4, 0x800adc94),
+                new("fefa78f847264e0138c87e0afa73adf69d0285886bced70bfc4da7deab9512c1", 0x800acbd0, 0x800acbdc, 0x800adbf4, 0x800adc94)) == 1,
+            DefendBanksAp = Site(overlay, [],
+                new("3858cc1ea36ee74af84943c11252691bd86c6c787eaec54a222a24c5167b0a1a", 0x80081538, 0x8008153c, 0x8009b3ac, 0x8009b3c0),
+                new("af999ebc564aaed361e87dadaeb7e38c73dd06a1175fca7c15821c4dc14bc9dd", 0x80081538, 0x8008153c, 0x8009b3ac, 0x8009b3c0),
+                new("f5edaffdf40f04fc6e0e58e9949715b4767927ea7b4bb9376d732ddb8c30aaf9", 0x80081538, 0x8008153c, 0x8009b3ac, 0x8009b3c0)) == 2,
+            GaugeReadsGearStatus = Site(overlay, [],
+                new("ebff8a859f8a2f55be5ff6bf021e24e19c3130ffaa8e001b2c83215256af1ad3", 0x80075e4c, 0x80075e90, 0x8009cc08, 0x8009cc1c),
+                new("3b5c0d0ec7f6ee6d8637a397aa81dc973cb80dd27406edcba705d36b82b73586", 0x80075e4c, 0x80075e90, 0x8009cc08, 0x8009cc1c)) == 1,
         };
     }
 

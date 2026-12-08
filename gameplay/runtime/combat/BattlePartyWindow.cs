@@ -13,7 +13,7 @@ public readonly record struct PartyWindowBar(int X0,int Y0,int X1,int Y1,int Col
 
 /// <summary>A gauge POLY_GT4 of 80075938, vertices in retail order (0 and 1 share the texture row v, 2 and 3 row v+4;
 /// 0 and 2 sit at texture column 2*u, 1 and 3 at 2*(u+Width), byte-wrapped). Clut picks the colour row of the loaded
-/// battle interface data: 0 work+a2ach (normal), 1 +a2b0h (status 7c bit 1000h), 2 +a2b2h (status 84h|86h bit 8000h),
+/// battle interface data: 0 work+a2ach (normal), 1 +a2b0h (status 7c bit 1000h), 2 +a2b2h (status 84h|86h bit 8000h; the rebalanced program adds a mounted Gear's +82h),
 /// 3 +a2aeh (the command-area gauge).</summary>
 public readonly record struct PartyWindowGauge(int X0,int Y0,int X1,int Y1,int X2,int Y2,int X3,int Y3,int Width,int Clut);
 
