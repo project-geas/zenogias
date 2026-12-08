@@ -66,12 +66,19 @@ public sealed class GearMerchantCatalog
     public int Merchant { get; }
     private readonly GearStockEntry[] _stock;
     public ReadOnlySpan<GearStockEntry> Stock => _stock;
-    public GearMerchantCatalog(JsonElement source)
+    /// <param name="equipment">The disc's Gear parts tables: a stock item must name a record of its kind's table (Perfect Works
+    /// Build's merchant 15 sells weapon 101 of a table longer than retail's 100 records).</param>
+    public GearMerchantCatalog(JsonElement source, GearEquipmentCatalog equipment)
     {
         Merchant=source.GetProperty("Merchant").GetInt32();if((uint)Merchant>=30)throw new ArgumentException("Invalid original Gear merchant.");
         _stock=source.GetProperty("Stock").Deserialize<GearStockEntry[]>()!;
         if(_stock.Length>100)throw new ArgumentException("Invalid original Gear stock capacity.");
-        foreach(var entry in _stock)if((uint)entry.Kind>4 || entry.Item<0 || entry.Item>= (entry.Kind==GearPartKind.Frame?180:entry.Kind==GearPartKind.Weapon?100:150))throw new ArgumentException("Invalid original Gear stock item.");
+        foreach(var entry in _stock)
+        {
+            int records=entry.Kind switch { GearPartKind.Armour=>equipment.Armour.Length,GearPartKind.Frame=>equipment.Frames.Length,GearPartKind.Engine=>equipment.Engines.Length,
+                GearPartKind.Accessory=>equipment.Accessories.Length,GearPartKind.Weapon=>equipment.Weapons.Length,_=>0 };
+            if(entry.Item<0 || entry.Item>=records)throw new ArgumentException($"Invalid original Gear stock item {entry.Kind} {entry.Item} (the table holds {records}).");
+        }
     }
 }
 

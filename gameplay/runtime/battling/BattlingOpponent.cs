@@ -99,7 +99,8 @@ public static class BattlingOpponent
         state.Fighter=fighter;
         state.InitSixteen=0x10; state.Timer=0; state.InitTen=0xa; state.Angle=0; state.Magnitude=0; state.State=0; state.Count=0;
         fighter.StickMagnitude=0;
-        state.GaugeLimit=0x1000-fighter.ShotHeat;
+        // The rebalanced 80090d24 / 8008f570 allows half the shot heat less.
+        state.GaugeLimit=match.Tables.Rebalanced?0x1000-(fighter.ShotHeat>>1):0x1000-fighter.ShotHeat;
         state.Level=state.Computer.Level;
         var weights=fighter.Gear.ComputerWeights;
         state.WeightA=weights[0]; state.WeightB=weights[1]; state.WeightC=weights[2]; state.WeightD=fighter.Gear.MoveDamage[0];
@@ -185,11 +186,12 @@ public static class BattlingOpponent
     // 8008f530(fighter, 0): heat below 0x1000 minus the shot heat.
     static bool GaugeOk(BattlingFighter fighter)=>fighter.Heat<0x1000-fighter.ShotHeat;
 
-    // 8008f580: 2 when the heat is at most the limit minus 0x200, 1 when it is within 0x200 below the limit, 0 above it.
-    static int GaugeBand(BattlingFighter fighter, BattlingOpponentState state)
+    // 8008f580: 2 when the heat is at most the limit minus 0x200, 1 when it is within 0x200 below the limit, 0 above it
+    // (0x300 in the rebalanced program, 8008f590).
+    static int GaugeBand(BattlingFighter fighter, BattlingOpponentState state, BattlingMatchState match)
     {
         int limit=state.GaugeLimit;
-        if (unchecked(limit-0x200)<fighter.Heat) return fighter.Heat<=limit?1:0;
+        if (unchecked(limit-(match.Tables.Rebalanced?0x300:0x200))<fighter.Heat) return fighter.Heat<=limit?1:0;
         return 2;
     }
 
@@ -220,7 +222,7 @@ public static class BattlingOpponent
     static byte HoldDecision(BattlingFighter fighter, BattlingOpponentState state, BattlingMatchState match, bool near)
     {
         if (near && (match.Random.Next()&0xff)<state.WeightA && match.DistanceXZ<0x600) return 0;
-        if (GaugeBand(fighter,state)!=0) return 1;
+        if (GaugeBand(fighter,state,match)!=0) return 1;
         return (byte)((match.Random.Next()&0xff)<state.WeightD?1:0);
     }
 
@@ -242,7 +244,8 @@ public static class BattlingOpponent
         while (hits-->0) fighter.Push((byte)((match.Random.Next()&1)+1));
     }
 
-    static short Recovery(BattlingOpponentState state, BattlingMatchState match)=>(short)unchecked((2-state.Level)*20+match.Random.Next()%20+1);
+    // A level adds perLevel ticks (20; the rebalanced 8008ffa0 in 8008ff24 takes 10, 8008ffec keeps 20).
+    static short Recovery(BattlingOpponentState state, BattlingMatchState match, int perLevel=20)=>(short)unchecked((2-state.Level)*perLevel+match.Random.Next()%20+1);
 
     // 8008ff24: a burst of attacks, or a shot at a knocked-down opponent.
     static void AttackBurst(BattlingFighter fighter, BattlingOpponentState state, BattlingMatchState match)
@@ -251,7 +254,7 @@ public static class BattlingOpponent
         {
             if ((state.Flags&(BattlingOpponentState.TraitFireOnDown|BattlingOpponentState.TraitNoFireOnDown))==BattlingOpponentState.TraitFireOnDown) { FireAttack(fighter,match); state.Timer=3; }
         }
-        else { ComboAttack(fighter,match); state.Timer=Recovery(state,match); }
+        else { ComboAttack(fighter,match); state.Timer=Recovery(state,match,match.Tables.Rebalanced?10:20); }
         Reroll(state,match);
     }
 
@@ -302,7 +305,8 @@ public static class BattlingOpponent
     static void EnterIdle(BattlingFighter fighter, BattlingOpponentState state, BattlingMatchState match)
     {
         state.Phase=0; state.State=0;
-        state.Timer=(short)unchecked((2-state.Level)*30+0x5a);
+        // The rebalanced 8008fca0: 5 a level over 0x19 in place of 30 over 0x5a.
+        state.Timer=(short)(match.Tables.Rebalanced?unchecked((2-state.Level)*5+0x19):unchecked((2-state.Level)*30+0x5a));
         Reroll(state,match);
     }
 
@@ -454,7 +458,7 @@ public static class BattlingOpponent
     {
         if (ZoneOverride(fighter,state,match)) return;
         if (ShotIncoming(fighter.Opponent) && state.Level!=0) Dodge(fighter,state,match,false);
-        if (GaugeBand(fighter,state)==0) state.Hold=0;
+        if (GaugeBand(fighter,state,match)==0) state.Hold=0;
         if (state.FarDistance<match.DistanceXZ || match.Tether!=0 && match.Distance>0x4b0)
         {
             if (match.Tether!=0) fighter.Push(BattlingCommand.Jump);
@@ -487,7 +491,7 @@ public static class BattlingOpponent
             if ((match.Random.Next()&3)==0) fighter.Push(BattlingCommand.Jump);
             EnterClose(fighter,state,match);
         }
-        if (GaugeBand(fighter,state)==0) state.Hold=0;
+        if (GaugeBand(fighter,state,match)==0) state.Hold=0;
         if (state.Timer<0)
         {
             state.Angle=(short)(match.Random.Next()%0x600-0x300);

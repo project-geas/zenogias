@@ -39,6 +39,18 @@ from unicorn.mips_const import UC_MIPS_REG_0, UC_MIPS_REG_A0, UC_MIPS_REG_PC, UC
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from oracle.battling import GEAR_COUNT, gear_container, gear_model_file
+
+
+def rebalanced(overlay):
+    """Whether the Battling program holds the Perfect Works Build rebalance, by the ranges and hashes BattlingProgram.cs
+    keeps (one source for both): False for retail, True for the rebalance, an error for any other words."""
+    import hashlib, re
+    source = (Path(__file__).resolve().parent.parent / 'gameplay/runtime/battling/BattlingProgram.cs').read_text()
+    ranges = [int(value, 16) for value in re.findall(r'0x[0-9a-f]+', re.search(r'RebalancedRanges=\s*\[(.*?)\];', source, re.S).group(1))]
+    retail, patched = re.search(r'RetailRulesHash="([0-9a-f]+)", RebalancedRulesHash="([0-9a-f]+)"', source).groups()
+    digest = hashlib.sha256(b''.join(overlay[start - OVERLAY:end - OVERLAY] for start, end in zip(ranges[::2], ranges[1::2]))).hexdigest()
+    assert digest in (retail, patched), 'the Battling program holds an unported rewrite'
+    return digest == patched
 from oracle.xenogears_disc import XenogearsDisc, unpack
 
 OVERLAY = 0x8006faf0

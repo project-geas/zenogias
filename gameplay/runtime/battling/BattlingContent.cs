@@ -102,7 +102,7 @@ public sealed class BattlingContent
     {
         Arctangent=BattlingArctangent.FromExecutable(program.Executable);
         var (x,y)=program.PadAxes();
-        Tables=new(Arctangent,x,y,program.ComboTree());
+        Tables=new(Arctangent,x,y,program.ComboTree()) { Rebalanced=program.Rebalanced };
         ComputerSequences=program.ComputerSequences();
         AnimationTypes=program.AnimationTypes();
         ProjectileTypes=program.ProjectileTypes();
@@ -132,6 +132,8 @@ public sealed class BattlingContent
         if (block.Length<BattlingGearFile.ParameterHeader+2*BattlingGearFile.Slots) throw new System.IO.InvalidDataException($"Battling Gear {gearId}: truncated parameter block.");
         var data=new BattlingGearData { Id=gearId,Name=name };
         var rules=new BattlingGearRules { Id=(byte)gearId,ClassBits=classBits,PowerPercent=System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(record),ShotPower=record[0x18],BodyRadius=block[3] };
+        rules.Hp=System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(record[2..]);
+        rules.BoostHeat=record[0x1b]; rules.RampRise=record[0x1c]; rules.RampFall=record[0x1d]; rules.ShotHeatEighths=record[0x1e]; rules.KnockDownLoad=record[0x1f];
         data.ComputerParameters=record.Slice(6,4).ToArray();
         for (int weight=0;weight<3;weight++) rules.ComputerWeights[weight]=record[6+weight];
         for (int state=0;state<BattlingGearRules.ComboStates;state++) rules.MoveDamage[state]=record[9+state];

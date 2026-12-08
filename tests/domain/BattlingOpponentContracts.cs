@@ -135,7 +135,8 @@ public static class BattlingOpponentContracts
 
         var octant=new short[BattlingArctangent.OctantEntries]; int entry=0;
         foreach (var value in root.GetProperty("octant").EnumerateArray()) octant[entry++]=value.GetInt16();
-        var tables=new BattlingFighterTables(new BattlingArctangent(octant),Bytes(root.GetProperty("digital_x")),Bytes(root.GetProperty("digital_y")),Bytes(root.GetProperty("combo_tree")));
+        var tables=new BattlingFighterTables(new BattlingArctangent(octant),Bytes(root.GetProperty("digital_x")),Bytes(root.GetProperty("digital_y")),Bytes(root.GetProperty("combo_tree")))
+        { Rebalanced=root.TryGetProperty("rebalanced",out var rebalanced) && rebalanced.GetBoolean() };
         var sequences=Bytes(root.GetProperty("sequences"));
         var terrains=new List<BattlingTerrain>();
         foreach (var cells in root.GetProperty("terrains").EnumerateArray())

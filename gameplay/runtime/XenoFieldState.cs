@@ -11,8 +11,16 @@ namespace Xeno;
 public record struct FieldDialogueStyle
 {
     public double X, Y, Width, Height; public uint Flags;
-    public FieldDialogueMeasure Measure(int messageColumns,int messageLines,bool battle,bool portrait)
+    /// <param name="columnDialogue">The battle event dialogue counts its width in text columns and keeps the script's line
+    /// count without a portrait (<see cref="Xeno.Disc.EventOverlayVariants.ColumnDialogue"/>); the count stays within the
+    /// field window's 1..13 lines.</param>
+    public FieldDialogueMeasure Measure(int messageColumns,int messageLines,bool battle,bool portrait,bool columnDialogue=false)
     {
+        if (battle && columnDialogue)
+        {
+            int shown=portrait?4:Math.Clamp((int)Height,1,13);
+            return new(Math.Clamp((int)Width*4+(portrait?88:24),24,296),shown*13+20,shown);
+        }
         if (battle) return new(Math.Clamp((int)Width*12+(portrait?88:24),24,296),Math.Clamp((int)Height,1,4)*13+20,Math.Clamp((int)Height,1,4));
         int columns=Width==0?messageColumns:(int)Width,lines=Height==0?messageLines:(int)Height;
         if (portrait) { columns=Math.Max(24,columns)+17; lines=4; }

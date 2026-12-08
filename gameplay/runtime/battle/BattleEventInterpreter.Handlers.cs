@@ -70,6 +70,9 @@ public sealed partial class BattleEventInterpreter
         // 801e71d4: 801e6ce8(message u16 +1, portrait +0x24, flags +3) -> 4 once the window closed, else 0. The routine
         // reads the style [800d3278]+0x7f6 (BattleCinematicState.Dialogue) and, closing, copies the defaults back (801e7160).
         On(0x18, static ev => ev.Host.Dialogue(ev.Actor, ev.Word(1), ev.Self.Portrait, ev.Byte(3)) ? 4 : 0);
+        // 801e7230: 801e6ce8(message u16 +2, portrait byte +1, flags +4) -> 5 once the window closed, else 0 (Perfect
+        // Works Build's event 27 is the first program to reach it).
+        On(0x19, static ev => ev.Host.Dialogue(ev.Actor, ev.Word(2), ev.Byte(1), ev.Byte(4)) ? 5 : 0);
         // 801e7278: five operands (mode 1); x, y, width, height = the operand (unsigned halfword) or, when zero, the
         // default (801e9c10); flags = the fifth.
         On(0x1a, static ev =>
