@@ -3,6 +3,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Xeno.Combat;
 using Xeno.Disc;
 using Xeno.Field;
@@ -124,13 +125,23 @@ internal static class PerfectWorksContracts
             // Everything the build's data feeds a decoder: field dialogue, the menu VRAM, the battle overlay's tables, every
             // world-map package, every Battling Gear, the battle result data and the battle tables.
             var font = XenoFont.Load(disc);
-            int fields = 0, messages = 0;
+            int fields = 0, messages = 0, battles = 0; var battleErrors = new List<string>();
             for (int index = 0; index < FieldArchive.FieldCount(disc); index++)
             {
                 if (!FieldArchive.IsArchive(disc.Field(index))) continue;
                 var archive = FieldArchive.Load(disc, index); fields++;
                 if (!XenoText.IsEmptyBlock(archive.Dialogue)) messages += XenoText.Messages(archive.Dialogue, wideLead: font.Lead).Count;
+                // Every formation row the field holds, loaded as the battle start loads it, with a New Game party.
+                if (archive.Encounters.Length < 0x210) continue;
+                for (int formation = 0; formation < 16; formation++)
+                {
+                    if (!BattleArenaSource.Formation(archive.Encounters, formation).AsSpan().ContainsAnyExcept((byte)0)) continue;
+                    try { _ = Xeno.Combat.BattleEncounter.FromDisc(XenoNewGame.Create(disc), disc, index, archive.Encounters, formation); battles++; }
+                    catch (Exception error) { battleErrors.Add($"{index}:{formation}: {error.GetType().Name}: {error.Message}"); }
+                }
             }
+            foreach (string error in battleErrors.Take(20)) Console.WriteLine($"  disc {number} battle {error}");
+            if (battleErrors.Count > 0) throw new InvalidOperationException($"Disc {number}: {battleErrors.Count} field formations do not load.");
             foreach (int file in new[] { 3, 4, 5, 7, 8 }) _ = MenuProgram.Load(disc, file);
             _ = new MenuVram(MenuProgram.Load(disc, 3), font, disc);
             var overlay = new BattleOverlayTables(disc);
@@ -155,7 +166,7 @@ internal static class PerfectWorksContracts
                 var table = disc.DirectoryFile(35, file);
                 for (int index = 0; BattleInterfaceSource.Entry(table, index, font.Lead) is { }; index++) lines++;
             }
-            Console.WriteLine($"  disc {number}: {fields} fields, {messages} messages, {worldMap.MapRecords.Length} world maps, {lines} technique lines, {banks} battle sound banks, Battling content decoded");
+            Console.WriteLine($"  disc {number}: {fields} fields, {messages} messages, {battles} field battles, {worldMap.MapRecords.Length} world maps, {lines} technique lines, {banks} battle sound banks, Battling content decoded");
             var program = BattleProgramVariants.Read(new BattleOverlayTables(disc));
             Console.WriteLine($"  disc {number}: menu, {catalogs.Merchants.Length} merchants, {catalogs.GearMerchants.Length} Gear merchants; battle program {program}; menu program {catalogs.MainMenu.Program}; event overlay {EventOverlayVariants.Read(disc)}; executable {ExecutableVariants.Read(disc)}; Battling rebalanced {new Xeno.Battling.BattlingProgram(disc).Rebalanced}");
         }

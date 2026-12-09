@@ -75,7 +75,8 @@ public sealed partial class BattleEncounter
             }
         }
         if(source.TryGetProperty("deathblow_patterns",out var footPatterns))_footPatterns=FootDeathblowPatterns.Import(footPatterns);
-        if(source.TryGetProperty("ammunition_elements",out var ammunition)){var elements=new int[ammunition.GetArrayLength()];for(int row=0;row<elements.Length;row++)elements[row]=ammunition[row].GetByte();State.AmmunitionElements=elements;}
+        int[] ammunitionElements=[];
+        if(source.TryGetProperty("ammunition_elements",out var ammunition)){ammunitionElements=new int[ammunition.GetArrayLength()];for(int row=0;row<ammunitionElements.Length;row++)ammunitionElements[row]=ammunition[row].GetByte();}
         var items=source.GetProperty("items");if (items.GetArrayLength()!=48) throw new ArgumentException("Invalid original consumable table.");
         for (int index=0;index<48;index++)
         {
@@ -90,7 +91,7 @@ public sealed partial class BattleEncounter
         world.BattleCounter=0;
         // Escort formations select their final leader and guests before any party admission effects.
         bool escort=source.TryGetProperty("escort",out var escortSource);
-        State=world.BeginBattle(fieldParty: !escort);State.Controls.MarkerColors=markerColors;State.Rewards=rewards;State.Navigation.Order=State.Priority.Entries;
+        State=world.BeginBattle(fieldParty: !escort);State.Controls.MarkerColors=markerColors;State.Rewards=rewards;State.AmmunitionElements=ammunitionElements;State.Navigation.Order=State.Priority.Entries;
         try
         {
             var positions=source.GetProperty("positions");var routes=source.GetProperty("routes");var accessible=source.GetProperty("accessible");
@@ -142,8 +143,10 @@ public sealed partial class BattleEncounter
             for (int slot=0;slot<3 && State[slot].Filled;slot++)
             {
                 if(State[slot].Mounted && !source.TryGetProperty("gear_positions",out _))throw new ArgumentException("Mounted party has no original Gear formation positions.");
-                State[slot].Row=State[slot].Mounted?slot:partyRows[slot].GetInt32();
-                State[slot].FootRow=partyRows[slot].GetInt32();
+                // 801e4258..: the row byte & 7Fh (a Gear formation's party bytes carry 80h); a member on foot stands in it.
+                int partyRow=partyRows[slot].GetInt32()&0x7f;
+                State[slot].Row=State[slot].Mounted?slot:partyRow;
+                State[slot].FootRow=partyRow;
                 State[slot].Character.CommandsDefault=State[slot].Character.CommandsEnabled;
                 // 801e51e8..801e52d8: the slot's command table copies +7ah; no Gear (entity +a0h = ffh) or formation flag 40h
                 // disables the Gear command (+2ah = 100h, +7ah |= 100h), formation flag 80h the Escape (+2ch = 80h, +7ah |= 80h).
