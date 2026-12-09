@@ -106,6 +106,7 @@ public sealed partial class PortableBattleStage : IDisposable
         if (!_mount.Field.LoadField(doc, textures))
             throw new InvalidOperationException($"Failed to load portable battle arena for {field}.{formation}.");
         _arenaModelCount = _mount.Field.LoadedModels;
+        ArenaFireSmoke.Apply(_mount.Field, _arena);
         PortableFieldStage.ConfigurePs1Stage(_mount.Field, 30f, cameraScriptMode: true, whiteAmbient: false);
 
         _vramPictures = new PortableVramPictures(_mount.Field, _arena.Textures);
