@@ -84,6 +84,9 @@ public sealed partial class PortableBattleStage
     /// <summary>The event's own sound set ([800d3278]+0x818: directory 0x20 file 4, registered by the event start
     /// 801e5588..801e55dc) while the battle runs.</summary>
     private (uint Handle, int Identifier) _eventSet;
+    /// <summary>800c4924: the identifier (+14h) of the set the event start stored there (801e5610), kept after the set is
+    /// released as retail keeps the pointer; null before any event stored one.</summary>
+    private int? _eventSetIdentifier;
 
     private int EventSetIdentifier(bool resident) => resident ? _sound!.BattleSetIdentifier
         : _eventSet.Handle != 0 ? _eventSet.Identifier : throw new InvalidOperationException("Battle event sound with bank 0 before the event's set was registered (801e55dc).");
@@ -91,8 +94,10 @@ public sealed partial class PortableBattleStage
     /// <summary>801e5588..801e55dc: the event start loads directory 0x20 file 4 and registers it (80038428).</summary>
     private void RegisterEventSet(byte[] seds)
     {
+        if (seds.Length < 0x16 || !seds.AsSpan(0, 4).SequenceEqual("seds"u8)) throw new InvalidOperationException("The battle event's sound set (directory 0x20 file 4) is not a seds set.");
+        // 801e5610: the event start also stores the set at 800c4924, where a Gear's sound set 3 is read (800ae288).
+        _eventSetIdentifier = System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(seds.AsSpan(0x14));
         if (_sound == null) return;
-        if (seds.Length < 4 || !seds.AsSpan(0, 4).SequenceEqual("seds"u8)) throw new InvalidOperationException("The battle event's sound set (directory 0x20 file 4) is not a seds set.");
         _eventSet = _sound.RegisterSet(seds);
     }
 

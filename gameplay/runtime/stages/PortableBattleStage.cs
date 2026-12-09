@@ -88,6 +88,7 @@ public sealed partial class PortableBattleStage : IDisposable
         if (Encounter.EventProgram != null) Encounter.AttachEvent(_eventHost = new BattleEventHost(this));
         _enemySet = new BattleFormation(row).EnemySet;
         Playback = new BattlePlayback(Encounter, disc, _enemySet, _arena.Configuration, world.NextRandom, request.Entry, _arena.ModelParts);
+        Playback.EventSet = () => _eventSetIdentifier;
         Playback.VramMove += (x, y, w, h, dx, dy) => Vram.Move(x, y, w, h, dx, dy);
         Playback.Fader += OnBattleFade;
         // The effect interpreter's tremor (cb, 800c1410) starts the one scene shake (800b3658), as the event's does.
