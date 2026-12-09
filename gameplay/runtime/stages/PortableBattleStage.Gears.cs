@@ -58,6 +58,17 @@ public sealed partial class PortableBattleStage
             if (_mount.Field.HasActor(id)) _mount.Field.SetActorVisible(id, false);
         }
         _bodyRigs[slot] = null;
+        CastGearShadows();
+    }
+
+    /// <summary>The shown Gears' bones cast the arena's shadows (where its presentation draws them).</summary>
+    private void CastGearShadows()
+    {
+        var casters = new List<string>();
+        for (int slot = 0; slot < GearBodySlots; slot++)
+            if (_bodyRigs[slot] != null)
+                for (int bone = 0; bone < _bodyBones[slot]; bone++) casters.Add(BoneId(slot, _bodyGeneration[slot], bone));
+        _mount.Field.SetShadowCasters(casters);
     }
 
     private void ShowBody(int slot, GearRigData rig)
@@ -69,6 +80,7 @@ public sealed partial class PortableBattleStage
             if (models[bone] >= 0) _mount.Field.AddActor(BoneId(slot, generation, bone), models[bone], Vector3.Zero);
         _bodyBones[slot] = models.Length;
         _bodyRigs[slot] = rig;
+        CastGearShadows();
     }
 
     private void SyncGears()

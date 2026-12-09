@@ -166,7 +166,7 @@ public sealed partial class PortableFieldStage
     {
         foreach (var (actor, task) in _spriteTasks)
         {
-            bool framed = task.Frame != 0;
+            bool framed = task.Frame != 0 && !BehindNearLimit(actor);
             if (_framedSprites.GetValueOrDefault(actor, true) == framed) continue;
             _framedSprites[actor] = framed;
             string id = Id(actor);
@@ -186,6 +186,24 @@ public sealed partial class PortableFieldStage
             _shownFrames[actor] = clip;
         }
         _spritesDrew.Clear();
+    }
+
+    /// <summary>The actor draw pass (80075b44) projects each sprite actor's point (0, -2 * trunc(pitch / 3), 0), pitch the
+    /// s16 at 800af9fc, through the view composed with the actor's model matrix (80075c78..80075e4c, RTPS) and draws
+    /// nothing for it this frame when the GTE's FLAG has its error bit (80075ec4..80075ecc): among others when the point
+    /// lies no further in front of the eye than half the projection distance H, or behind it.</summary>
+    private bool BehindNearLimit(int actor)
+    {
+        if (!Positions.TryGetValue(actor, out var p)) return false;
+        var cam = State.Camera;
+        int h = cam.Projection > 0 ? cam.Projection : (cam.Distance > 0 ? cam.Distance : 0x1a0);
+        var (eye, target) = cam.ViewTaken ? (cam.ViewEye, cam.ViewTarget) : (cam.EyeDrawn, cam.TargetDrawn);
+        // Before the field's first camera frame there is no view to project through.
+        if (eye.Equals(target)) return false;
+        var view = cam.ViewMatrix(eye, target);
+        var a = Actor(actor);
+        var model = FieldProjection.ActorMatrix(a, p, a.ScaleX, a.ScaleY, a.ScaleZ);
+        return FieldProjection.SpritePassClipped(view, model, (short)cam.Pitch, h);
     }
 
     /// <summary>

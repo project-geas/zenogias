@@ -47,6 +47,8 @@ public partial class PortableRouteVerifier : Node
     private readonly HashSet<int> _battleShotFrames = new();
     private int _battleFrames;
     private string? _saveIn;
+    /// <summary>From --play: after loading the save, leave the controls to the player and drive nothing.</summary>
+    private bool _play;
     /// <summary>The field entrance a resumed save starts at (0 = the field's first entrance; the retail route enters the caverns at the upper terrace).</summary>
     private int _fieldEntry;
     private string? _saveOut;
@@ -98,6 +100,8 @@ public partial class PortableRouteVerifier : Node
                     _shotDir = arg["--shot-dir=".Length..];
                 else if (arg.StartsWith("--field-entry=", StringComparison.Ordinal))
                     _fieldEntry = int.Parse(arg["--field-entry=".Length..]);
+                else if (arg == "--play")
+                    _play = true;
                 else if (arg.StartsWith("--save-in=", StringComparison.Ordinal))
                     _saveIn = arg["--save-in=".Length..];
                 else if (arg.StartsWith("--save-out=", StringComparison.Ordinal))
@@ -197,6 +201,7 @@ public partial class PortableRouteVerifier : Node
                 if (--_pendingShotDelay <= 0) SavePendingShot();
                 return;
             }
+            if (_play) return;
 
             int batch = string.IsNullOrEmpty(_shotDir) ? 32 : 8;
             for (int b = 0; b < batch; b++)

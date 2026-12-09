@@ -147,6 +147,15 @@ public static class FieldProjection
     /// </summary>
     public static bool OffScreen(int x, int y) => (uint)(y + 9) >= 0x143 || (uint)(x + 0x27) >= 0x18f;
 
+    /// <summary>The actor draw pass's skip (80075b9c..80075bdc, 80075e4c, 80075ec4..80075ecc): RTPS of the actor's point
+    /// (0, -2 * trunc(pitch / 3), 0) through CompMatrix(view, actor); the draw is skipped when the FLAG word's error bit
+    /// (31) is set.</summary>
+    public static bool SpritePassClipped(in GteMatrix view, in GteMatrix actor, short pitch, int h)
+    {
+        int lift = -2 * (pitch / 3);
+        return (Rtps(PsxGte.CompMatrix(view, actor), (0, lift, 0), h, OffsetX, OffsetY).Flag & 0x80000000) != 0;
+    }
+
     public static (int X, int Y) ActorPoint(in GteMatrix view, in GteMatrix actor, int lift, int h) => RotTransPers(PsxGte.CompMatrix(view, actor), (0, lift, 0), h);
 
     /// <summary>The actor's model matrix (field entity +0xc): RotMatrix of its rotation (+0x50/+0x52/+0x54) scaled by the

@@ -109,10 +109,17 @@ public sealed partial class PortableBattleStage
     }
 
     /// <summary>The picture <paramref name="name"/>, made (or read again, when stale) and registered with the stage.</summary>
-    private string LivePicture(string name, Func<(int X, int Y, int Width, int Height)[]> reads, Func<RasterImage> render)
+    private string LivePicture(string name, Func<(int X, int Y, int Width, int Height)[]> reads, Func<RasterImage> render, bool model = true)
     {
         if (!_livePictures.TryGetValue(name, out var picture)) _livePictures[name] = picture = new LivePictureEntry(name, reads(), render);
-        if (picture.Stale) { _mount.Field.RegisterTexture(name, picture.Render()); picture.Stale = false; }
+        if (picture.Stale)
+        {
+            // A model's picture may be sampled as pixel art by the presentation (SetPixelArtModels); a sprite's part and a
+            // swatch stay exact.
+            if (model) _mount.Field.RegisterModelTexture(name, picture.Render());
+            else _mount.Field.RegisterTexture(name, picture.Render());
+            picture.Stale = false;
+        }
         return name;
     }
 
@@ -174,7 +181,7 @@ public sealed partial class PortableBattleStage
                     if (colour != 0) PsxVram.Color(colour, pixels.AsSpan((row * w + column) * 4, 4));
                 }
             return new RasterImage(w, h, RasterFormat.Rgba8, pixels);
-        });
+        }, model: false);
     }
 
     /// <summary>The 8 x 8 texels at (3f0h, 1f0h) (4-bit, two words per row of eight) through the CLUT at (3f0h, 1eeh): the
@@ -190,7 +197,7 @@ public sealed partial class PortableBattleStage
                 if (colour != 0) PsxVram.Color(colour, pixels.AsSpan((row * 8 + column) * 4, 4));
             }
         return new RasterImage(8, 8, RasterFormat.Rgba8, pixels);
-    });
+    }, model: false);
 
     // ---- the frame ---------------------------------------------------------------------------------------------------
 

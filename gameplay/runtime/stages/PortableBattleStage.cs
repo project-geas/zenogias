@@ -103,12 +103,14 @@ public sealed partial class PortableBattleStage : IDisposable
         Playback.GearHeight = slot => Playback.Gears?.Controllers[slot] is { } gear ? (short)gear.Height() : (short)0;
 
         var (doc, textures) = PortableFieldDiscDocument.BuildArena(_arena);
-        _mount.Field.SetAffineTextures(320, 224);
+        var (gridWidth, gridHeight) = ArenaFireSmoke.TextureGrid(_arena);
+        _mount.Field.SetAffineTextures(gridWidth, gridHeight);
         if (!_mount.Field.LoadField(doc, textures))
             throw new InvalidOperationException($"Failed to load portable battle arena for {field}.{formation}.");
         _arenaModelCount = _mount.Field.LoadedModels;
+        _mount.Field.SetPixelArtModels(ArenaFireSmoke.PixelArtModels(_arena));
         ArenaFireSmoke.Apply(_mount.Field, _arena);
-        PortableFieldStage.ConfigurePs1Stage(_mount.Field, 30f, cameraScriptMode: true, whiteAmbient: false);
+        PortableFieldStage.ConfigurePs1Stage(_mount.Field, 30f, cameraScriptMode: true, whiteAmbient: false, colourBits: ArenaFireSmoke.ColourBits(_arena));
 
         _vramPictures = new PortableVramPictures(_mount.Field, _arena.Textures);
 
