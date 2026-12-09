@@ -88,6 +88,7 @@ public sealed partial class PortableBattleStage : IDisposable
         if (Encounter.EventProgram != null) Encounter.AttachEvent(_eventHost = new BattleEventHost(this));
         _enemySet = new BattleFormation(row).EnemySet;
         Playback = new BattlePlayback(Encounter, disc, _enemySet, _arena.Configuration, world.NextRandom, request.Entry, _arena.ModelParts);
+        Playback.EventSet = () => _eventSetIdentifier;
         Playback.VramMove += (x, y, w, h, dx, dy) => Vram.Move(x, y, w, h, dx, dy);
         Playback.Fader += OnBattleFade;
         // The effect interpreter's tremor (cb, 800c1410) starts the one scene shake (800b3658), as the event's does.
@@ -102,11 +103,14 @@ public sealed partial class PortableBattleStage : IDisposable
         Playback.GearHeight = slot => Playback.Gears?.Controllers[slot] is { } gear ? (short)gear.Height() : (short)0;
 
         var (doc, textures) = PortableFieldDiscDocument.BuildArena(_arena);
-        _mount.Field.SetAffineTextures(320, 224);
+        var (gridWidth, gridHeight) = ArenaFireSmoke.TextureGrid(_arena);
+        _mount.Field.SetAffineTextures(gridWidth, gridHeight);
         if (!_mount.Field.LoadField(doc, textures))
             throw new InvalidOperationException($"Failed to load portable battle arena for {field}.{formation}.");
         _arenaModelCount = _mount.Field.LoadedModels;
-        PortableFieldStage.ConfigurePs1Stage(_mount.Field, 30f, cameraScriptMode: true, whiteAmbient: false);
+        _mount.Field.SetPixelArtModels(ArenaFireSmoke.PixelArtModels(_arena));
+        ArenaFireSmoke.Apply(_mount.Field, _arena);
+        PortableFieldStage.ConfigurePs1Stage(_mount.Field, 30f, cameraScriptMode: true, whiteAmbient: false, colourBits: ArenaFireSmoke.ColourBits(_arena));
 
         _vramPictures = new PortableVramPictures(_mount.Field, _arena.Textures);
 

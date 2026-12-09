@@ -422,10 +422,10 @@ public sealed partial class PortableFieldStage : UnboundFieldHost, IFieldHost, I
         }
     }
 
-    internal static void ConfigurePs1Stage(IPortableFieldPresentation field, float presentationHz, bool cameraScriptMode, bool whiteAmbient = true)
+    internal static void ConfigurePs1Stage(IPortableFieldPresentation field, float presentationHz, bool cameraScriptMode, bool whiteAmbient = true, int colourBits = 5)
     {
         field.PresentationHz = presentationHz;
-        field.SetColourDepth(5);
+        field.SetColourDepth(colourBits);
         field.PrepareEnvironment();
         field.MirrorView = XenoHandedness.MirrorView;
         if (whiteAmbient) field.SetAmbientLight(new Rgba32(255, 255, 255, 255), linearColor: false);

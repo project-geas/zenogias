@@ -15,6 +15,10 @@ public sealed partial class BattlePlayback
     private readonly int _enemySet;
     private readonly byte[] _arenaConfiguration;
 
+    /// <summary>800c4924: the identifier of the set the battle event stored there (its own set, [800d3278]+0x818), or null
+    /// before one was.</summary>
+    public Func<int?>? EventSet;
+
     /// <summary>The battle's Gear controllers (800d3368), made when the first combatant is mounted (at the start or by a
     /// boarding).</summary>
     private void CreateGears()
@@ -24,6 +28,7 @@ public sealed partial class BattlePlayback
         gears.Effects = Vm; gears.CommonSet = Vm.CommonBank; gears.EntryMode = (int)EntryMode;
         // 1a (800abc08): the Gears' MoveImage on the battle's one VRAM.
         gears.VramMove = MoveImage;
+        gears.EventSet = () => EventSet?.Invoke();
         // 800c3b7c counts from the battle's start (800a8b48), each battle frame's 800a9a50 (800be89c) whether or not a Gear
         // exists yet.
         gears.StartPulse(_gearFrames);

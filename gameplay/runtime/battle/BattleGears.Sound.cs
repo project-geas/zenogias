@@ -15,6 +15,9 @@ public sealed partial class BattleGears
     public Action<GearSoundRequest>? Sounds;
     /// <summary>800ae220 set 0: the resident battle set's identifier (8005919c +14h; XenoSound.BattleSetIdentifier).</summary>
     public Func<int>? ResidentSet;
+    /// <summary>800ae220 set 3: the identifier of the set at 800c4924, the battle event's own set ([800d3278]+0x818, which
+    /// the event start stores there at 801e5610), or null before any event stored one.</summary>
+    public Func<int?>? EventSet;
     public int SoundRequests { get; private set; }
     private int? _residentIdentifier;
 
@@ -25,15 +28,16 @@ public sealed partial class BattleGears
     }
 
     /// <summary>800ae220(controller, set): the identifier of the set's seds (+14h): 0 the resident battle set, 1 the Gear's
-    /// own (+b0: its animation resource's part after the program table, entry 1; the field copy stores it at 801e7c1c), 2 the loaded bundle's (+b4 = part 1, entry 1), 3 800c4924's.</summary>
+    /// own (+b0: its animation resource's part after the program table, entry 1; the field copy stores it at 801e7c1c), 2 the loaded bundle's (+b4 = part 1, entry 1), 3 800c4924's
+    /// (the battle event's own set, <see cref="EventSet"/>).</summary>
     private int SetIdentifier(GearController controller, int set)
     {
+        if (set == 3) return EventSet?.Invoke() ?? throw new GearProgramException($"Gear {controller.Name}: sound set 3 (800c4924) before a battle event stored its set there (801e5610).");
         byte[]? seds = set switch
         {
             0 => null,
             1 => Entry(Rigs[controller.Slot]?.TableEnd, 1),
             2 => controller.Bundle is GearBundle bundle && bundle.Drawing.Length > 1 ? bundle.Drawing[1] : null,
-            3 => throw new GearProgramException($"Gear {controller.Name}: sound set 3 is 800c4924's, not yet traced."),
             _ => throw new GearProgramException($"Gear {controller.Name}: sound set {set} (800ae220 knows 0..3; see SetWord)."),
         };
         if (set == 0) return ResidentSet?.Invoke() ?? (_residentIdentifier ??= BinaryPrimitives.ReadUInt16LittleEndian(_disc.DirectoryFile(BattleSoundFiles.ResidentBattleDirectory, BattleSoundFiles.ResidentBattleSetFile - 2).AsSpan(0x14)));
