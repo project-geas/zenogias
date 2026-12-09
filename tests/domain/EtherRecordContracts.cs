@@ -49,13 +49,13 @@ internal static class EtherRecordContracts
         // Ether Recovery on a loadout-2 recipient with +88h bit 400h: descriptors of records 22, 24..32 become 2000h.
         var (healed, citan) = Calculate(Record(6, 0x0101, 5, 0, 0), static t => t.Status88 = 0x400, party: true);
         checks++; if ((healed.Type & 255) != 2 || healed.Amount != 800 * 5 / 10) throw new Exception($"Ether Recovery result {healed.Type}/{healed.Amount}.");
-        checks++; if (citan.AbilityTargets[22] != 0x2000 || citan.AbilityTargets[23] != 0 || citan.AbilityTargets[32] != 0x2000 || citan.AbilityTargets[33] != 0 || citan.Character.Status88 != 0)
+        checks++; if (citan.RecordDescriptors[22] != 0x2000 || citan.RecordDescriptors[23] != 0 || citan.RecordDescriptors[32] != 0x2000 || citan.RecordDescriptors[33] != 0 || citan.Character.Status88 != 0)
             throw new Exception("Ether Recovery did not run 8009ac48 on the loadout-2 recipient.");
         var (_, plain) = Calculate(Record(6, 0x0000, 5, 0, 0), static t => t.Status88 = 0x400, party: true);
-        checks++; if (plain.AbilityTargets[22] != 0) throw new Exception("A non-ether Recovery ran the ether-only 8009ac48 step.");
+        checks++; if (plain.RecordDescriptors[22] != 0) throw new Exception("A non-ether Recovery ran the ether-only 8009ac48 step.");
         // The same on a mounted loadout-2 recipient with Gear +80h (entity +124h) bit 2000h: Gear records 21, 23..28 (8009acfc..8009ad48).
         var (_, gear) = Calculate(Record(6, 0x0101, 5, 0, 0), static t => { t.Gear.Status80 = 0x2000; t.Gear.MaxHp = 9000; t.Gear.Hp = 9000; }, party: true, mounted: true);
-        checks++; if (gear.GearAbilityTargets[21] != 0x2000 || gear.GearAbilityTargets[22] != 0 || gear.GearAbilityTargets[28] != 0x2000 || gear.GearAbilityTargets[29] != 0 || (gear.Character.Gear.Status80 & 0x2000) != 0)
+        checks++; if (gear.GearRecordDescriptors[21] != 0x2000 || gear.GearRecordDescriptors[22] != 0 || gear.GearRecordDescriptors[28] != 0x2000 || gear.GearRecordDescriptors[29] != 0 || (gear.Character.Gear.Status80 & 0x2000) != 0)
             throw new Exception("Ether Recovery did not run 8009ac48 on the mounted loadout-2 recipient.");
         // Ether mode 2 / defence 0 (flag 8000h: always hits): offence = Ether term * power / 20 (80097394), defence = defence
         // plus armour (800977bc), amount = (5 * offence - 4 * defence) plus the spread (ether multipliers 5/4).

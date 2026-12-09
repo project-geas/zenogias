@@ -105,7 +105,7 @@ public sealed partial class PortableBattleStage
                         out var values,
                         cockpitSlot,
                         gear.Status7c,
-                        gear.Status80,
+                        XenogearsCombatRules.BoosterWord(Encounter.State, gear),
                         unchecked((int)gear.Fuel),
                         unchecked((int)gear.MaxFuel),
                         gear.EngineId,

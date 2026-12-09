@@ -40,6 +40,26 @@ public sealed class BattlingProgram
     readonly bool _japanese;
     readonly int _dataDelta;
 
+    /// <summary>The Perfect Works Build rebalance of the fight rules (its option builds; the bug-fix build keeps retail):
+    /// per-Gear HP, ramps, speed factor, boost and shot heat and knock-down load from rule record bytes +0, +2 and
+    /// +1bh..+1fh, and the rewritten heat, stagger, hit, reaction, menu and opponent routines. Identified by the SHA-256
+    /// of every rewritten word (<see cref="RebalancedRanges"/>); any other words there refuse the program. The Japanese
+    /// program is retail.</summary>
+    public readonly bool Rebalanced;
+    static readonly uint[] RebalancedRanges=
+    [
+        0x80071194, 0x800711ac, 0x800711bc, 0x800711c0, 0x800711d0, 0x800711d4, 0x800711e4, 0x800711e8, 0x800711f8, 0x800711fc, 0x8007120c, 0x80071210, 0x80073e78, 0x80073e88, 0x8007432c, 0x80074334,
+        0x80074350, 0x80074358, 0x80075be0, 0x80075be4, 0x80075cd4, 0x80075cd8, 0x80075cf4, 0x80075cf8, 0x80075d40, 0x80075d4c, 0x80075d5c, 0x80075dcc, 0x80075df0, 0x80075e40, 0x80075eac, 0x80075ecc,
+        0x8007615c, 0x8007629c, 0x80076390, 0x80076438, 0x80076564, 0x80076568, 0x800765b8, 0x800765d8, 0x8007685c, 0x8007686c, 0x80076a14, 0x80076a18, 0x80076a38, 0x80076a3c, 0x80076a5c, 0x80076a60,
+        0x80076a80, 0x80076a9c, 0x80076ab0, 0x80076ac4, 0x80076ae0, 0x80076ae4, 0x8007706c, 0x80077164, 0x80077174, 0x800771dc, 0x80077650, 0x80077654, 0x80077918, 0x800779fc, 0x80077af4, 0x80077afc,
+        0x80077b1c, 0x80077b24, 0x80077b6c, 0x80077b70, 0x80077c44, 0x80077c88, 0x80078004, 0x80078008, 0x80078098, 0x8007809c, 0x80078f4c, 0x80078fcc, 0x80079004, 0x80079008, 0x8007a0e8, 0x8007a0f8,
+        0x8007b10c, 0x8007b118, 0x80080358, 0x8008035c, 0x800804d0, 0x800804d4, 0x80080a04, 0x80080a54, 0x8008ef84, 0x8008ef88, 0x8008f02c, 0x8008f03c, 0x8008f070, 0x8008f074, 0x8008f570, 0x8008f574,
+        0x8008f590, 0x8008f594, 0x8008f980, 0x8008f990, 0x8008fc64, 0x8008fc6c, 0x8008fca0, 0x8008fcb0, 0x8008fefc, 0x8008ff00, 0x8008ffa0, 0x8008ffa4, 0x8009008c, 0x80090090, 0x800900ac, 0x800900b0,
+        0x800900cc, 0x800900d0, 0x800906ac, 0x800906b0, 0x800906fc, 0x80090700, 0x8009081c, 0x80090820, 0x80090a60, 0x80090a64, 0x80090af8, 0x80090afc, 0x80090c18, 0x80090c1c, 0x80090d1c, 0x80090d28,
+        0x80090df0, 0x80090df8
+    ];
+    const string RetailRulesHash="2655bfbbc18bcdfd1693b045cfbfafbccb834cb7bae10aeea5ec5e416d3a98dc", RebalancedRulesHash="534d8c90030bbec7b7caa74ee86ff717ebf6eb4c2c3ffe2aea99082c5c230906";
+
     public BattlingProgram(XenoDisc disc)
     {
         Disc=disc??throw new ArgumentNullException(nameof(disc));
@@ -50,6 +70,16 @@ public sealed class BattlingProgram
         int id=(int)ExecutableWord(ModuleTable+Module*4);
         Image=XenoDisc.Unpack(KernelFile(ModuleDirectory,id));
         if (!_japanese && (Entry-Base+4>Image.Length || Word(Entry)!=EntryWord)) throw new InvalidDataException("This disc does not hold the expected Battling program (kernel module 4).");
+        if (_japanese) return;
+        var words=new System.Collections.Generic.List<byte>();
+        for (int range=0;range<RebalancedRanges.Length;range+=2) words.AddRange(Image.AsSpan((int)(RebalancedRanges[range]-Base),(int)(RebalancedRanges[range+1]-RebalancedRanges[range])).ToArray());
+        string hash=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(words.ToArray()));
+        Rebalanced=hash switch
+        {
+            RetailRulesHash=>false,
+            RebalancedRulesHash=>true,
+            _=>throw new InvalidDataException("The Battling program holds a rewrite of its fight rules that Xeno does not port."),
+        };
     }
 
     /// <summary>800289d0 under the selection 80028470(directory, n): file id N is file dirs[directory] + N - 2.</summary>
@@ -493,9 +523,16 @@ public sealed class BattlingGearFile
     /// still reads model pack data: the kernel's relocation 8002c3e8 rewrites only the block headers and the shape
     /// tables of header +0x1c, so the read is taken from the file when no block of the pack has a shape table.
     /// </summary>
+    /// <remarks>
+    /// Perfect Works Build's rebalanced Gear files hold joints the machine resolves from memory Xeno does not model: Gear 20
+    /// slot 21 record 17ch names vertex 1800h of bone 65 (read past the file's end, in the kernel heap), Gear 18 slot 20
+    /// record beh vertex -237 of bone 26 and Gear 30 slot 21's first entry (record 1eh, inside the parameter header) bone 192 of
+    /// 40 (a node pointer past the skeleton's table). The build states no intent for them, so a vertex outside the file's model
+    /// data is the bone's origin and a bone outside the skeleton is the root's origin.
+    /// </remarks>
     public BattlingJoint Joint(int bone, int vertex)
     {
-        if ((uint)bone>=(uint)Bones.Length) throw new InvalidDataException($"Battling Gear {Gear}: a joint names bone {bone} outside the skeleton.");
+        if ((uint)bone>=(uint)Bones.Length) return new BattlingJoint { Bone=0,Vertex=0 };
         var joint=new BattlingJoint { Bone=(byte)bone,Vertex=(short)vertex };
         int block=BoneModels[bone];
         if (vertex==0 || block<0) return joint;
@@ -504,7 +541,9 @@ public sealed class BattlingGearFile
         if (vertex<1 || vertex>count)
         {
             for (int index=0;index<ModelBlocks;index++) if (U32(ModelPack+0x10+index*0x38+0x1c)!=0) throw new InvalidDataException($"Battling Gear {Gear}: a joint vertex lies outside its model block.");
-            if (address<ModelPack+0x10+ModelBlocks*0x38 || address>ModelPackEnd-6) throw new InvalidDataException($"Battling Gear {Gear}: a joint vertex lies outside its model pack.");
+            // Unbounded, the read stays in the relocated file from the pack's vertex data to the file's end; the block headers
+            // before it hold relocated pointers and the heap follows the file.
+            if (address<ModelPack+0x10+ModelBlocks*0x38 || address>Data.Length-6) return joint with { Vertex=0 };
         }
         joint.X=S16(address); joint.Y=S16(address+2); joint.Z=S16(address+4);
         return joint;

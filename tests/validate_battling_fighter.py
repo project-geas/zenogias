@@ -39,7 +39,7 @@ import sys
 from pathlib import Path
 
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ
-from unicorn.mips_const import UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3, UC_MIPS_REG_PC, UC_MIPS_REG_RA
+from unicorn.mips_const import UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3, UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_S2
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -91,12 +91,13 @@ def _fields():
         add(name, offset, fmt)
     vector('previous_position', 0x6c, 4)
     for name, offset, fmt in (('combo_entry', 0x84, 'P'), ('ramp_left', 0x88, 'i'), ('ramp_up', 0x8c, 'i'), ('ramp_right', 0x90, 'i'), ('ramp_down', 0x94, 'i'),
-                              ('ramp_rise', 0x98, 'i'), ('ramp_fall', 0x9c, 'i'), ('ground_height', 0xb0, 'i'), ('hp', 0xb4, 'h'), ('heat', 0xb6, 'h'),
+                              ('ramp_rise', 0x98, 'i'), ('ramp_fall', 0x9c, 'i'), ('speed_factor', 0xa0, 'h'), ('boost_heat', 0xac, 'i'),
+                              ('ground_height', 0xb0, 'i'), ('hp', 0xb4, 'h'), ('heat', 0xb6, 'h'),
                               ('shown_hp', 0xb8, 'h'), ('overheat_damage', 0xba, 'h'), ('max_hp', 0xbc, 'h'), ('shot_heat', 0xbe, 'h'), ('hp_bar', 0xc0, 'B'),
                               ('previous_hp_bar', 0xc1, 'B'), ('hp_bar_flash', 0xc2, 'B'), ('step_timer', 0xc3, 'B'), ('locomotion', 0xc4, 'B'),
                               ('action', 0xc5, 'B'), ('previous_locomotion', 0xc6, 'B'), ('hit_stun', 0xc8, 'h'), ('down_timer', 0xca, 'h'),
                               ('control_angle_base', 0xcc, 'h'), ('control_angle', 0xce, 'h'), ('flags', 0xd0, 'I'), ('marks', 0xd4, 'I'),
-                              ('stagger', 0xe8, 'i'), ('chain_hits', 0xf0, 'h'), ('turn_offset', 0xfc, 'i'), ('pending_reaction', 0x100, 'i'),
+                              ('stagger', 0xe8, 'i'), ('melee_hit', 0xec, 'B'), ('chain_hits', 0xf0, 'h'), ('turn_offset', 0xfc, 'i'), ('pending_reaction', 0x100, 'i'),
                               ('attack_damage', 0x644, 'i'), ('base_facing', 0x648, 'i'), ('nearest_shot_distance', 0x8f4, 'i'), ('surface_timer', 0x90b, 'B'),
                               ('attack_facing', 0x90c, 'h'), ('held_animation', 0x90e, 'B'), ('overheat_alarm', 0x910, 'B'), ('combo_lock', 0x914, 'h'),
                               ('stagger_load', 0x916, 'h'), ('hit_flash', 0x918, 'B')):
@@ -130,7 +131,9 @@ GLOBALS = [('distance_xz', 0x8009284c, 'i'), ('distance', 0x80092850, 'i'), ('be
            ('readout_0_state', READOUTS, 'N'), ('readout_0_damage', READOUTS + 4, 'B'), ('readout_1_state', READOUTS + 20, 'N'), ('readout_1_damage', READOUTS + 24, 'B')]
 GLOBAL_INDEX = {name: index for index, (name, _, _) in enumerate(GLOBALS)}
 GEAR_FIELDS = ['id', 'class_bits', 'power_percent', 'shot_power', 'body_radius'] + [f'damage_{state}' for state in range(15)] + [
-    f'combo_{state}_{part}' for state in range(15) for part in ('attack', 'lunge', 'trail', 'class')]
+    f'combo_{state}_{part}' for state in range(15) for part in ('attack', 'lunge', 'trail', 'class')] + [
+    # The rule bytes the Perfect Works Build rebalance reads (+2 HP, +0x1b..+0x1f); retail reads none of them in these routines.
+    'hp', 'boost_heat', 'ramp_rise', 'ramp_fall', 'shot_heat_eighths', 'knock_down_load']
 EVENT_KINDS = {SOUND: 0, GEAR_SOUND: 1, STOP_GEAR_SOUND: 2, EFFECT: 3, RUMBLE: 4}
 ANCHORS = {0: 1, 0x93c: 2}
 
@@ -237,6 +240,9 @@ class Oracle:
         self.events, self.cursor, self.faults = [], [], []
         before = bytes(self.cpu.mem_read(0, 0x200000))
         self.watching = True
+        # The main task's $s2 (800852c4: the 8002c59c object) stays live in the fight routines; the Perfect Works rebalanced
+        # stagger clamp stores at its +0xc8 (800770bc). It is pointed into the ignored stack window, below any frame.
+        self.cpu.reg_write(UC_MIPS_REG_S2, base.STACK - 0xf00)
         result = self.retail.call(entry, *arguments, count=400000)
         self.watching = False
         self._written(before, bytes(self.cpu.mem_read(0, 0x200000)))
@@ -300,6 +306,8 @@ def main():
             gear[f'combo_{state}_attack'] = 0 if chance(0.25) or state == 0 and chance(0.8) else rnd(1, 0x1e)
             gear[f'combo_{state}_lunge'] = pick((0, 1, 1, rnd(0, 255)))
             gear[f'combo_{state}_trail'], gear[f'combo_{state}_class'] = rnd(0, 255), rnd(0, 255)
+        gear.update(hp=pick((1000, 1500, rnd(0, 0xffff))), boost_heat=pick((0, 8, rnd(0, 255))), ramp_rise=rnd(0, 255), ramp_fall=rnd(0, 255),
+                    shot_heat_eighths=rnd(0, 255), knock_down_load=pick((0x26, 0x30, 0x40, rnd(0, 255))))
         return gear
 
     def write_gear(index, gear):
@@ -308,6 +316,8 @@ def main():
         poke(address, 'h', gear['power_percent'])
         poke(address + 9, '15B', *[gear[f'damage_{state}'] for state in range(15)])
         poke(address + 0x18, 'B', gear['shot_power'])
+        poke(address + 2, 'H', gear['hp'])
+        poke(address + 0x1b, '5B', gear['boost_heat'], gear['ramp_rise'], gear['ramp_fall'], gear['shot_heat_eighths'], gear['knock_down_load'])
         poke(address + 0x40 + 3, 'B', gear['body_radius'])
         poke(address + 0x80, '60B', *[gear[f'combo_{state}_{part}'] for state in range(15) for part in ('attack', 'lunge', 'trail', 'class')])
 
@@ -382,7 +392,8 @@ def main():
         read = rnd(0, 255)
         f.update(queue_read=read, queue_count=count, queue_write=(read + count) & 0xff, combo_state=pick((0, 0, rnd(0, 14))), move_speed=pick((48, 48, rnd(0, 96))),
                  animation_speed=pick((352, 352, 352, 288, rnd(0, 1024), rnd(-1024, 1024))), base_animation_speed=pick((352, 352, 288, rnd(0, 1024))),
-                 shot_overheat_damage=rnd(0, 300), boost_overheat_damage=rnd(0, 300), shots_fired=rnd(0, 50), attack_presses=rnd(0, 200), hits_taken=rnd(0, 50))
+                 shot_overheat_damage=rnd(0, 300), boost_overheat_damage=rnd(0, 300), shots_fired=rnd(0, 50), attack_presses=rnd(0, 200), hits_taken=rnd(0, 50),
+                 speed_factor=pick((100, 100, rnd(50, 150))), boost_heat=pick((0, rnd(0, 0x40))), melee_hit=pick((0, 0, 1)))
         assert set(f) == set(FIELD_INDEX), set(FIELD_INDEX) ^ set(f)
         return f
 
@@ -479,10 +490,13 @@ def main():
     count = args.cases
 
     # Queue 8007639c / 800763e4 / 80076424.
+    # The Perfect Works Build rebalance moves the push and pop up a word (80076398 / 800763dc) and stores a zero word at
+    # +0x9c0 where retail calls the clear (the same four bytes), so its clear has no routine to run.
+    queue_entries, operations = ((0x80076398, 0x800763dc), 2) if base.rebalanced(overlay) else ((PUSH, POP, CLEAR), 3)
     for number in range(count):
-        operation = number % 3
+        operation = number % operations
         command = rnd(0, 255)
-        entry = (PUSH, POP, CLEAR)[operation]
+        entry = queue_entries[operation]
         case('queue', entry, lambda c: (RECORDS[c['subject']], command), generator.randrange(2), nothing, extra=lambda c: [operation, command])
 
     # Per-tick reset 800764cc.
@@ -687,6 +701,7 @@ def main():
     args.export_cases.parent.mkdir(parents=True, exist_ok=True)
     args.export_cases.write_text(json.dumps(dict(
         octant=octant, digital_x=digital_x, digital_y=digital_y, combo_tree=combo_tree, terrains=terrains,
+        rebalanced=base.rebalanced(overlay),
         schema=dict(fighter=[name for name, _, _ in FIELDS], globals=[name for name, _, _ in GLOBALS], gear=GEAR_FIELDS),
         routines=cases), separators=(',', ':')))
     events = sum(len(record['e']) // 5 for records in cases.values() for record in records)

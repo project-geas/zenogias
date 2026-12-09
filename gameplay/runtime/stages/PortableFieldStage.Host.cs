@@ -488,15 +488,48 @@ public sealed partial class PortableFieldStage
         if (!_mount.Field.HasActor(id)) return;
         var setup = new FieldSpriteSetup(slot, slot, clutBank, 0, slot, 1);
         var placement = FieldSpritePlacement.For(_archive, setup);
+        int drawing = PartyDrawing(slot, character);
+        BindActorSprite(actor, id, setup, placement, PartyBank(drawing), 10000 + drawing, $"party_d{drawing}_s{slot}");
+    }
+
+    /// <summary>The drawing party buffer <paramref name="slot"/> holds (8006fabc), else the one 8001b044 reads for
+    /// <paramref name="character"/>: its Gear's (+10h) in a Gear field, its own otherwise.</summary>
+    private int PartyDrawing(int slot, int character)
+    {
         int drawing = (uint)slot < (uint)State.PartyDrawings.Length ? State.PartyDrawings[slot] : 0xff;
-        if (drawing == 0xff)
-            drawing = (Control.Field & 0xc000) != 0
-                ? (CharacterGear(character) is var gear && gear == 0xff ? 0 : gear) + 0x10
-                : character;
+        if (drawing != 0xff) return drawing;
+        return (Control.Field & 0xc000) != 0
+            ? (CharacterGear(character) is var gear && gear == 0xff ? 0 : gear) + 0x10
+            : character;
+    }
+
+    private SpriteBank PartyBank(int drawing)
+    {
         if (!_partyBanks.TryGetValue(drawing, out var bank))
             _partyBanks[drawing] = bank = new SpriteBank(XenoDisc.Unpack(ReadFieldFile(drawing + 5)));
-        BindActorSprite(actor, id, setup, placement, bank, 10000 + drawing, $"party_d{drawing}_s{slot}");
+        return bank;
     }
+
+    /// <summary>Party buffer <paramref name="slot"/>'s bytes (8005a414[slot]), null for an empty slot.</summary>
+    private byte[]? PartyBuffer(int slot)
+    {
+        int character = _world.PartyIdentity(slot);
+        if (State.PartyDrawings[slot] == 0xff && character == XenoWorld.EmptyPartySlot) return null;
+        return PartyBank(PartyDrawing(slot, character)).Data;
+    }
+    private int SoundBankLength => _soundBankLength ??= ReadFieldFile(FieldPartyBufferAlias.SoundBankFile).Length;
+    private int? _soundBankLength;
+
+    // The alias layout is established for US executables only.
+    public override bool ReadOutsideVariables(int offset, bool unsigned, out int value)
+    {
+        value = 0;
+        return !_disc.IsJapanese && FieldPartyBufferAlias.Read(offset, unsigned, SoundBankLength, PartyBuffer, out value);
+    }
+
+    /// <summary>The store reaches the buffer's bytes; a drawing already decoded keeps its frames until it is read again.</summary>
+    public override bool WriteOutsideVariables(int offset, int value) =>
+        !_disc.IsJapanese && FieldPartyBufferAlias.Write(offset, value, SoundBankLength, PartyBuffer);
 
     private void BindActorSprite(int actor, string id, in FieldSpriteSetup setup, FieldSpritePlacement placement, SpriteBank bank, int cacheKey, string bankName)
     {
@@ -509,7 +542,8 @@ public sealed partial class PortableFieldStage
                 SpriteHost.Field,
                 placement.Sheet(Vram),
                 placement.Variant,
-                bankName);
+                bankName,
+                SpritePixelSize);
             _decodedSpriteBanks[key] = built;
         }
         if (built.Bank.Frames.Count > 0)

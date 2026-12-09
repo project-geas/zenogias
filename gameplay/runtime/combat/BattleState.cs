@@ -58,10 +58,12 @@ public sealed class BattleParticipant
     /// (offset not ffffh, 801e4994 / 801e49c0). The reaction (80079b38) and the end-of-turn pass (80079c9c) test them;
     /// CopyEnemy copies them.</summary>
     public bool ReactionProgram, EndTurnProgram;
-    public readonly int[] AbilityTargets=new int[38];
-    /// <summary>Descriptor words of the slot's Gear records (800c34b0 + 2228h + slot*690h + record*28h) that 8009ac48 rewrites
-    /// to 2000h (records 21 and 23..28); encounter-local like <see cref="AbilityTargets"/>.</summary>
-    public readonly int[] GearAbilityTargets=new int[42];
+    /// <summary>Descriptor words (record +0) of the slot's on-foot records (800c34b0 + 1058h + slot*690h + record*28h), loaded
+    /// from its abilities' records: the technique selection reads them (80083f70), and 8009ab38 / 8009ac48 rewrite them
+    /// (<see cref="XenogearsCombatRules.SpreadDescriptors"/>). Encounter-local.</summary>
+    public readonly int[] RecordDescriptors=new int[38];
+    /// <summary>The same words of the slot's Gear records (800c34b0 + 2228h + slot*690h + record*28h).</summary>
+    public readonly int[] GearRecordDescriptors=new int[42];
     public int Readiness, ReadinessSaved, ReadinessHalf, ReadinessReady;
     /// <summary>Retail entity+148h/149h/54h: a party Gear's attack level, its learned ceiling and Hyper gauge. They exist only for this encounter.</summary>
     public int AttackLevel, MaxAttackLevel, HyperGauge;
@@ -225,6 +227,14 @@ public sealed class BattleState
     public bool EtherCastFailed;
     /// <summary>Damage caps from the battle overlay (8009564c foot, 8009d310 Gear; retail 9999, int.MaxValue when uncapped).</summary>
     public int FootDamageCap = 9999, GearDamageCap = 9999;
+    /// <summary>The battle program's rewritten sites the installed disc holds (retail unless a patch rewrote them).</summary>
+    public Xeno.Disc.BattleProgramVariants Program = Xeno.Disc.BattleProgramVariants.Retail;
+    /// <summary>800c2048 (Perfect Works builds): the byte enemy AI command 01 last stored (<see cref="Xeno.Disc.BattleProgramVariants.AiCameraSkipOperand"/>);
+    /// Gear opcode 3f clears it and opcode 68 skips the camera tracks while it is set.</summary>
+    public int CameraSkip;
+    /// <summary>800d2500 + 10h * row + 0ch: the byte past the 48 consumables in battle bank part 2 (row = ammunition - 32h),
+    /// which the patched on-foot driver reads as an ammunition's element. Empty where the source carries none.</summary>
+    public int[] AmmunitionElements = [];
     public int CurrentDrawingRecipient=>DrawingRecipient<0?Queue.Playback.Current.Target:DrawingRecipient;
     public int NextDrawingRecipient
     {
@@ -514,6 +524,7 @@ public readonly record struct CombatCommand(
     int Group = 0,
     int Mask = 0,
     int Duration = 0,
+    int StatusMask = 0,
     BattleParticipant? ModifierTarget = null,
     StatusExpiration? Completion = null,
     int Cursor = 0,

@@ -446,7 +446,7 @@ public sealed class XenoApp : IGameApp
         if (_battleStage != null) { _battleStage.Process(delta, PollPadWord()); return; }
         if (_battlingStage != null) { _battlingStage.Process(delta, (ushort)PollPadWord()); return; }
         if (_worldMapStage != null) { _worldMapStage.Process(delta, PollPadWord()); return; }
-        if (_fieldStage != null) { _fieldStage.Process(delta, PollPadWord()); return; }
+        if (_fieldStage != null) { _fieldStage.Process(delta, PollPadWord(), fastForward: true); return; }
     }
 
     public bool HandleInputAction(string action)
@@ -485,6 +485,9 @@ public sealed class XenoApp : IGameApp
         if (_host.IsActionPressed("field_camera_right")) pad |= 0x0008;
         if (_host.IsActionPressed("field_select")) pad |= 0x0100;
         if (_host.IsActionPressed("field_start")) pad |= 0x0800;
+        // The word is built from named actions (accept, cancel, jump), not physical buttons, so the face-button exchange
+        // some Perfect Works builds put in the pad driver (ExecutableVariants.SwappedFaceButtons) is not applied: it would
+        // make the accept action cancel. Its purpose, a Western layout, is the input map's: confirm is the bottom button.
         return pad;
     }
 

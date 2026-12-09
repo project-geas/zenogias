@@ -51,16 +51,19 @@ public static class PortableCharacterBankBuilder
             string imgName = $"{namePrefix}_f{frameId}";
             images[imgName] = new RasterImage(decoded.Image.Width, decoded.Image.Height, RasterFormat.Rgba8, decoded.Image.Pixels);
             if (reads != null) foreach (var read in decoded.Reads) reads.Add(read);
+            // The engine centres a frame's picture on its origin (y up, mirrored about the anchor with the picture): the
+            // centre of the frame's rectangle (Left, Top, y down) from the sprite's anchor.
+            var centre = new Vector2(decoded.Left + decoded.Image.Width / 2f, -(decoded.Top + decoded.Image.Height / 2f));
             frames.Add(new PortableCharacterFrame(
                 Id: frameId,
                 ImageName: imgName,
-                Origin: new Vector2(decoded.Left, decoded.Top),
+                Origin: centre,
                 Size: new Vector2(decoded.Image.Width, decoded.Image.Height)));
             string mirrorId = frameId + ".m";
             frames.Add(new PortableCharacterFrame(
                 Id: mirrorId,
                 ImageName: imgName,
-                Origin: new Vector2(decoded.Left, decoded.Top),
+                Origin: centre,
                 Size: new Vector2(decoded.Image.Width, decoded.Image.Height),
                 FlipH: true));
             clips.Add(new PortableCharacterClip($"frame.{f}", [frameId], [1], Loop: false));
@@ -116,10 +119,12 @@ public static class PortableCharacterBankBuilder
         var bankDoc = new PortableCharacterBank(
             PixelSize: pixelSize,
             AnimationHz: decoder.MotionHz > 0 ? decoder.MotionHz : 30f,
-            GroundOrigin: true,
+            // Each frame's origin is its own rectangle's centre, so a frame drawn below its anchor stays there.
+            GroundOrigin: false,
             CameraFacing: true,
             Frames: frames,
-            Clips: clips);
+            Clips: clips,
+            AnchorDepthBias: 0.5f);
 
         return (bankDoc, images);
     }

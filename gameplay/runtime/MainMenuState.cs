@@ -23,17 +23,20 @@ public sealed class MainMenuCatalog
     public AbilityCatalog? Abilities { get; }
     /// <summary>The Gear entry's tables; a catalogue installed before the Gear screens has none.</summary>
     public GearMenuCatalog? Gear { get; }
-    public MainMenuCatalog(JsonElement source)
+    /// <summary>The menu program's routines the disc holds (<see cref="Xeno.Disc.MenuProgramVariants"/>).</summary>
+    public Xeno.Disc.MenuProgramVariants Program { get; }
+    public MainMenuCatalog(JsonElement source,Xeno.Disc.MenuProgramVariants? program=null)
     {
+        Program=program??Xeno.Disc.MenuProgramVariants.Retail;
         if(source.GetProperty("Schema").GetInt32()!=1)throw new ArgumentException("Unsupported main-menu catalogue.");
         Names=source.GetProperty("Names").Deserialize<string[]>()!;
         if(Names.Length!=Characters)throw new ArgumentException("The main menu names the eleven original characters.");
         StatusOptions=source.GetProperty("StatusOptions").Deserialize<string[]>()!;
         if(StatusOptions.Length!=StatusScreenState.Options)throw new ArgumentException("The original Status entry has three options.");
         Items=FieldItemRules.Load(source.GetProperty("Items"));
-        Equipment=new(source.GetProperty("Weapons"),source.GetProperty("Accessories"));
+        Equipment=new(source.GetProperty("Weapons"),source.GetProperty("Accessories"),Program);
         if(source.TryGetProperty("Ethers",out var ethers))Abilities=new(ethers,source.GetProperty("EtherUsable"),source.GetProperty("Deathblows"),source.TryGetProperty("DeathblowButtons",out var buttons)?buttons:null);
-        if(source.TryGetProperty("GearEquipment",out var gear))Gear=new(gear,source.GetProperty("GearEthers"),source.GetProperty("GearOptionRows"),source.GetProperty("GearOptions"),source.GetProperty("Boarding"));
+        if(source.TryGetProperty("GearEquipment",out var gear))Gear=new(gear,source.GetProperty("GearEthers"),source.GetProperty("GearOptionRows"),source.GetProperty("GearOptions"),source.GetProperty("Boarding"),Program);
         var entries=source.GetProperty("Entries");
         if(entries.GetArrayLength()!=MainMenuState.Entries)throw new ArgumentException("The original main menu has seven entries.");
         Labels=new string[MainMenuState.Entries];int index=0;

@@ -415,6 +415,7 @@ def main():
     args.export_cases.parent.mkdir(parents=True, exist_ok=True)
     args.export_cases.write_text(json.dumps(dict(
         octant=octant, digital_x=digital_x, digital_y=digital_y, combo_tree=combo_tree, sequences=sequences, terrains=terrains,
+        rebalanced=base.rebalanced(overlay),
         schema=dict(fighter=names, block=block_names, globals=global_names, gear=GEAR_FIELDS), routines=cases), separators=(',', ':')))
     print('XENO_BATTLING_OPPONENT_RETAIL_EXPORT ' + ' '.join(f'{name}={len(records)}' for name, records in cases.items()) +
           ' levels=0,1,2 coverage executed/instructions ' + ' '.join(report))

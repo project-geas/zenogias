@@ -191,6 +191,88 @@ sites rather than hardcoding retail-only values:
 | No battle flashes | `0038` `0x800c13c0` (offset `0x518d0`) | `BattleOverlayTables.BattleFlashesDisabled` skips additive screen flashes (`mode` 1 and 3) in `PortableBattleStage.OnBattleFade`. |
 | FMV softsubs | `SLUS` `0x800289dc`, `0x80046208`, `0x80010a74`, `0x80017208` | `XenoMovieSubtitles` loads the 4bpp MDEC-strip subtitle file from the disc and alpha-blends active cues onto RGB24 frames in `PortableMoviePlayer`. `XenoSoundDriver` accepts the 4-byte hook at `0x80046208` while still verifying the sound driver hash. |
 
+The menu reads its tables as data: item, ether, accessory and equipment rows, the deathblow requirement copies (menu
+member 43 and the Result program's `18/0`), appended Gear part rows and repeated merchant stock rows are taken as the
+disc holds them. `dotnet run --project tests/domain/XenoDomainContracts.csproj -c Release -- --pw-discs=<installed root>`
+builds every catalogue the game needs before its first frame from an installed (patched) disc pair.
+
+Battles on Perfect Works Build discs are supported. Its `0038` rewrites about 190 sites of the battle program.
+`BattleProgramVariants.Read` identifies each ported site by the SHA-256 of its words and the caves it jumps to (option
+words such as the damage caps zeroed), selects the retail, bug-fix or rebalanced routine, and refuses any other words.
+`XenoDomainContracts --pw-discs=<install>` prints the routines each installed disc holds.
+
+| Site | Rebalanced routine |
+| --- | --- |
+| `8009c3f8` | Gear record status rider (flag `4000h`) tested before the weapon's |
+| `8009d978` | Gear Ether amplifier halved under ETH Down, at least 4 |
+| `8009cbc4..8009d354` | Gear damage: `+80h` power bits, offence*4 - offence/8 + power - defence*3, failed cast doubled |
+| `8009dae0` | Gear Ether defence boost bit `80h` |
+| `80094eec..80095690` | On-foot damage: defence tenth bits, pierce (flag 8), offence*4 - offence/4 + power - defence*3 |
+| `80097348` + `8009b3c0` | Power mode 2 twentieth |
+| `80097660` + `80083154`, `80095c2c` | Defence byte factor, Gear armour halving; the bug-fix patch's Def Up (`80097718`) |
+| `800965ec` + `80095cdc` | Element defence factor |
+| `8009962c` | Status timer slots |
+| `80096888` | Ether cast roll inverted |
+| `8009452c`, `800958d8..80095c2c`, `80095cb4`, `800c3494` | On-foot post-hit steps (flags `4000h`, 4, `80h`; kind 2 duration `+12h`) |
+| `8009b46c..8009b680` | Danger critical (Chu-Chu loadout 7): 25% chance, Bart Jr Doll 100% |
+| `8009b684..8009bac4` + `80070478` | Condition notices (group 0 mask `40h`, group 2 mask `800h`) |
+| `8009c610` | Hyper gauge gains twice the record |
+| `80098a88` | Battle-start Gear records: Weltall's (Gears 0 and 1) `+74h` is 16, not 10 |
+| `8007a854` | Enemy AI opcode 01 sets the camera skip (`800c2048`) from operand 4 |
+| `800acbd0`, `800adbf4` | Gear VM: `3f` clears the camera skip, `68` skips the camera when set |
+| `80081538` + `8009b3ac` | Defend banks AP on foot (bug-fix and rebalanced) |
+| `80075e4c` + `8009cc08` | Gauge colour reads the Gear's `+82h` |
+| `800830fc`, `8009a5f4`, `8009aeb4` + `8009cbc4`, `80071770` | Booster in Gear `+82h` bit `8000h`: command, lamp, fuel (generators, tank/50), readiness |
+| `8009a384` | Charge fuel factor 10 |
+| `80094390` + `8009b368` | Billy's records 4/5 take the equipped ammunition's element (bug-fix and rebalanced) |
+| `80097f5c..80098044` | Drives (record `+20h..+24h`) added to attack, defence, ether, ether defence, agility |
+| `8009abb0`, `8009ace8` | Def Up descriptors: command loadout 3's records 25, 26, 28..31 |
+
+Where the patch reads machine state the runtime has no model of, the rules follow the patch's stated intent and say so
+in place: the on-foot Combo test reads a stale stack byte (`801ffc8d`), so the battle's Combo flag stands in for it.
+
+The rebalanced Drives setup reaches the agility cap with a clobbered register (it reads low RAM); the cap is kept.
+
+The words of `0038` that no site hashes need no port: `8009b240..8009b368` is a compacted copy of the retail table
+setup with the same stores, `8009b3dc..8009b460` is padding and an unreferenced `j 8003800c`, the flash word
+`800c13c0` and the command-ring layouts `800c2460` / `800c2e8c` are read as data, and `800c34dc` is a relocated jump
+table entry. The patched attack records are data too; the one ether status record only these discs hold (Chu-Chu's
+record 23, status group `c0h`) runs as the program does, with no condition applied. Gear bank 20 holds no Gear's
+records (Gear records are 0..19).
+
+The other programs the build rewrites are detected the same way, per site, by `*Variants.Read`:
+
+| Program | Detector | Rewritten routines |
+| --- | --- | --- |
+| Menu `16/3`, Gear shop `16/8` | `MenuProgramVariants` | Drive caps per step, agility up to 20, Gear part defence halfwords, pilot ability parts (effects 6..8), the shop keeping the Ether amplifier |
+| Name entry `16/6` | `MenuProgram` trailing | strips a trailing space (retail strips `s`) |
+| Battling `1/11` | `BattlingProgram.Rebalanced` (65 ranges, one hash) | Gear HP and rule bytes `+1bh..+1fh`, speed factor, boost heat, stagger load and knock-down threshold, the melee mark, surface cooling, the projectile and volume hit rules, the computer's recovery, gauge and idle timers, the menu's Gear cycling |
+| Battle event overlay `32/-1` | `EventOverlayVariants` | dialogue width in text columns and the script's line count (`801e6ce8`) |
+| Boot executable | `ExecutableVariants` | the face-button swap at `80018d00` is detected; Xeno's pad word comes from named actions, so it is not applied |
+
+The Battling oracles (`tests/validate_battling_{match,fighter,opponent}.py`) run the disc's own program in Unicorn and
+replay through `runtime/battling` on either build. Battle event opcode `19h` (dialogue with the portrait in the
+operand), reached first by the build's event 27, is implemented for every program.
+
+The build's data needed three decoder changes: world maps 1, 4, 5 and 6 pad their metadata with up to 11 zero bytes;
+Gear stock is checked against the disc's own part tables (one more Gear weapon row); and three Gear event records
+(Gear 20 slot 21, Gear 18 slot 20, Gear 30 slot 21) name joints the machine reads past the file or past the skeleton,
+memory Xeno does not model: with no stated intent, they resolve to the bone's or the root's origin.
+
+`--pw-discs=<install or disc image>` decodes every field's dialogue, the menu VRAM, the battle overlay tables, all world-map
+packages, every Battling Gear, the result data, the HUD's technique lines and every battle sound bank, and prints each
+detector. It passes on the option builds (100% and 50% EXP, normal, fast and no-GFX text), the bug-fix build and both
+Story Mode builds. Story Mode's world map has an encounter count of 0: no timers, so no world-map battles.
+
+The build's own scripts hold stale jumps. In field 84 (the Gear dock of Bart's desert hideout) the build moves code
+8 bytes down but actor 2 still jumps to the old `1a1h`, now inside an instruction. There the machine runs `e0` on actor
+16 and a compare, reading variables `fdcah`, `c001h` and `f600h`, past the 2 KiB bank. Those reads land in the field
+heap's first party sprite buffer, which holds the member's unpacked drawing (`FieldPartyBufferAlias`: the bank at
+`800c3a68`, then from `800c4278` the common sound bank and three `14000h` party buffers). Xeno reads them from the same
+drawing, as the machine does, so the field runs on: the original program run in Unicorn reads 0, `1108h` and 8, and
+Xeno reads the same. The same stale jumps in fields 75, 162, 618 and 713 land on instructions Xeno runs as the machine
+does.
+
 ## Japanese discs
 
 Original Japanese PlayStation disc images (`SLPS-01160` Disc 1 and `SLPS-01161` Disc 2) are supported alongside US

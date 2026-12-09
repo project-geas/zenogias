@@ -26,9 +26,9 @@ public static class FieldItemRules
     public static bool Usable(in FieldItem item,int requestMode) => (item.Availability&0x80)!=0 && ((item.Availability&0x20)==0 || requestMode!=0);
 
     /// <summary>801e31c0 with the world: the record rules, then the debug routines of 801e3510 for record +0xa bit 0.</summary>
-    public static bool Apply(XenoWorld world,CharacterState member,in FieldItem item)
+    public static bool Apply(XenoWorld world,CharacterState member,in FieldItem item,Xeno.Disc.MenuProgramVariants? program=null)
     {
-        bool refused=Apply(member,item);
+        bool refused=Apply(member,item,program);
         if((item.Flags&1)!=0)
             switch(item.Factor)
             {
@@ -39,7 +39,7 @@ public static class FieldItemRules
     }
 
     /// <summary>801e31c0: apply one item to one character record. Returns whether the character refused it.</summary>
-    public static bool Apply(CharacterState member,in FieldItem item)
+    public static bool Apply(CharacterState member,in FieldItem item,Xeno.Disc.MenuProgramVariants? program=null)
     {
         bool hpFull=false,epFull=false;int flags=item.Flags,factor=item.Factor,mask=item.Mask;
         if((flags&0x8000)!=0){if(member.Hp==member.MaxHp)hpFull=true;else member.Hp=(member.Hp+factor*50)&0xffff;}
@@ -47,7 +47,22 @@ public static class FieldItemRules
         // 801e32a8 clamps both resources for every item.
         if(member.Hp>member.MaxHp)member.Hp=member.MaxHp;
         if(member.Ep>member.MaxEp)member.Ep=member.MaxEp;
-        if((flags&4)!=0)
+        if((flags&4)!=0 && program is { DriveCaps:true })
+        {
+            // The rebalanced 801e3304: each sum (not wrapped) is capped as it is stored, and the EP sum keeps its value below
+            // 201 before 801e346c caps it at 99 as retail does.
+            static int Capped(int sum,int limit,int cap)=>sum<limit?sum:cap;
+            if((mask&0x8000)!=0)member.Attack=Capped(member.Attack+factor,201,200);
+            if((mask&0x4000)!=0)member.Defence=Capped(member.Defence+factor,201,200);
+            if((mask&0x2000)!=0)member.Ether=Capped(member.Ether+factor,201,200);
+            if((mask&0x1000)!=0)member.EtherDefence=Capped(member.EtherDefence+factor,201,200);
+            if((mask&0x800)!=0)member.MaxHp=Capped((int)member.MaxHp+factor,1000,999);
+            if((mask&0x400)!=0)member.MaxEp=Capped((int)member.MaxEp+factor,201,99);
+            if((mask&0x200)!=0)member.Agility=Capped(member.Agility+factor,17,16);
+            if((mask&0x100)!=0)member.LearningRate=Capped(member.LearningRate+factor,13,12);
+            member.MaxEp=Math.Min(member.MaxEp,99);
+        }
+        else if((flags&4)!=0)
         {
             if((mask&0x8000)!=0)member.Attack=(member.Attack+factor)&0xff;
             if((mask&0x4000)!=0)member.Defence=(member.Defence+factor)&0xff;
@@ -85,7 +100,8 @@ public sealed class ItemsScreenState
     private int _drawn,_index,_result,_requestMode,_start;
     private bool _redraw;
     private FieldItem _item;
-    public ItemsScreenState(FieldItem[] items) { _items=items; }
+    private readonly Xeno.Disc.MenuProgramVariants _program;
+    public ItemsScreenState(FieldItem[] items,Xeno.Disc.MenuProgramVariants? program=null) { _items=items;_program=program??Xeno.Disc.MenuProgramVariants.Retail; }
     public bool IsOpen => _phase!=Phase.Closed;
     public bool Targeting => _phase==Phase.Target;
     public bool Listing => _phase==Phase.List;
@@ -199,7 +215,7 @@ public sealed class ItemsScreenState
                 var item=Item(_index);bool used=false;
                 // 801dbba4: every targeted member is offered the item; one unit is spent if any accepted.
                 for(int slot=0;slot<_party.Length;slot++)
-                    if((TargetMask&(1<<slot))!=0)used|=!FieldItemRules.Apply(_world!,_world!.Roster.Get(_party[slot]),item);
+                    if((TargetMask&(1<<slot))!=0)used|=!FieldItemRules.Apply(_world!,_world!.Roster.Get(_party[slot]),item,_program);
                 if(used)
                 {
                     Sound=ItemsScreenSound.Used;

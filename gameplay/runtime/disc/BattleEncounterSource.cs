@@ -72,6 +72,11 @@ public static class BattleEncounterSource
             w.WriteEndObject();
             WriteControls(w, overlay, disc.Executable());
             var items = bank.Items; if (items.Length < BattleBank.ItemCount * BattleBank.ItemSize) throw new InvalidDataException("Truncated consumable table.");
+            // The rest of part 2 lies past the 48 records at 800d2500: the patched on-foot driver (8009b368) reads the byte at
+            // +0ch of row (ammunition - 32h) as the element of Billy's ammunition.
+            w.WriteStartArray("ammunition_elements");
+            for (int at = BattleBank.ItemCount * BattleBank.ItemSize + 0xc; at < items.Length; at += BattleBank.ItemSize) w.WriteNumberValue(items[at]);
+            w.WriteEndArray();
             w.WriteStartArray("items");
             for (int index = 0; index < BattleBank.ItemCount; index++) { w.WriteStartArray(); for (int at = 0; at < BattleBank.ItemSize; at++) w.WriteNumberValue(items[index * BattleBank.ItemSize + at]); w.WriteEndArray(); }
             w.WriteEndArray();

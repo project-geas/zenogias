@@ -44,7 +44,7 @@ import sys
 from pathlib import Path
 
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_HOOK_MEM_READ
-from unicorn.mips_const import UC_MIPS_REG_0, UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_SP, UC_MIPS_REG_V0
+from unicorn.mips_const import UC_MIPS_REG_0, UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_S2, UC_MIPS_REG_SP, UC_MIPS_REG_V0
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -61,6 +61,7 @@ GEAR_FILES = (0x800a0000, 0x800e0000)
 RULES = 0x80120000
 MODELS = (0x80130000, 0x80138000)
 HEAP_CURSOR, HEAP = 0x80160000, 0x80160010
+MAIN_OBJECT = HEAP + 0x5f000
 REST_ENTRY = 0x8009264c
 READOUTS = 0x80096fb8
 CAMERA_EYE, CAMERA_REFERENCE = 0x8009871c, 0x8009867c
@@ -633,6 +634,9 @@ def main():
 
                 machine.capture = capture
                 machine.stale = []
+                # The main task's $s2 (800852c4: the 8002c59c object) is still live in the update; the Perfect Works
+                # rebalanced stagger clamp stores at its +0xc8 (800770bc). It is given a heap word the check ignores.
+                machine.cpu.reg_write(UC_MIPS_REG_S2, MAIN_OBJECT)
                 machine.call(FRAME, RECORDS[0], RECORDS[1])
                 machine.capture = None
                 machine.samples = []

@@ -314,7 +314,12 @@ public sealed partial class FieldInterpreter
     public int S16(int offset) => BinaryPrimitives.ReadInt16LittleEndian(Code[(Entity.Pc + offset)..]);
 
     /// <summary>800a3018: reads variable byte offset <paramref name="variable"/>, unsigned when the script's bitmap says so.</summary>
-    public int Get(int variable) => Variables.Read(variable, Script.IsUnsigned(variable));
+    public int Get(int variable)
+    {
+        bool unsigned = Script.IsUnsigned(variable);
+        if ((uint)variable >= FieldVariableBank.Length && Host.ReadOutsideVariables(variable, unsigned, out int value)) return value;
+        return Variables.Read(variable, unsigned);
+    }
     /// <summary>800a3074: stores the low 16 bits.</summary>
     /// <summary>Diagnostic (route lane only): sees each script store as (actor, pc, variable, value).</summary>
     public static Action<int, int, int, int>? StoreWatch;

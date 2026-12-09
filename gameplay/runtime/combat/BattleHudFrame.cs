@@ -14,7 +14,7 @@ namespace Xeno.Combat;
 /// the bar's move to the command area counts down to 1).</param>
 /// <param name="Commanding">The command phase of the slot's turn is open (work2+cbh): its command-area gauge is drawn.</param>
 public readonly record struct BattleHudMember(bool Filled, int Character, bool Mounted, int Selector, long Hp, long MaxHp, long ApStock, long Fuel, long MaxFuel,
-    int Readiness, int SavedReadiness, int Status7c = 0, int Status84 = 0, int Status86 = 0, int State = 0, bool Commanding = false);
+    int Readiness, int SavedReadiness, int Status7c = 0, int Status84 = 0, int Status86 = 0, int State = 0, bool Commanding = false, int GearStatus82 = 0);
 
 /// <summary>
 /// What the combat interface puts into VRAM and the tables the HUD positions from, loaded at battle start as the combat
@@ -366,7 +366,7 @@ public sealed class BattleHudFrame
             for (int slot = 0; slot < 3; slot++)
             {
                 var member = party[slot]; if (!member.Filled || member.State != 0) continue;
-                if (!BattlePartyWindow.Gauge(_source.Offsets, filled - 1, slot, true, member.Mounted, member.Character, member.Readiness, member.SavedReadiness, member.Fuel, member.MaxFuel, member.Status7c, member.Status84, member.Status86, out var gauge)) continue;
+                if (!BattlePartyWindow.Gauge(_source.Offsets, filled - 1, slot, true, member.Mounted, member.Character, member.Readiness, member.SavedReadiness, member.Fuel, member.MaxFuel, member.Status7c, member.Status84, member.Status86 | member.GearStatus82, out var gauge)) continue;
                 Gauge(gauge);
             }
             // Index 3: the command-area gauge (prim 6) of the slot taking its turn, drawn while the command phase is open
@@ -374,7 +374,7 @@ public sealed class BattleHudFrame
             for (int slot = 0; slot < 3; slot++)
             {
                 var member = party[slot]; if (!member.Filled || member.State == 0 || !member.Commanding) continue;
-                if (BattlePartyWindow.Gauge(_source.Offsets, filled - 1, slot, false, member.Mounted, member.Character, member.Readiness, member.SavedReadiness, member.Fuel, member.MaxFuel, member.Status7c, member.Status84, member.Status86, out var gauge)) Gauge(gauge);
+                if (BattlePartyWindow.Gauge(_source.Offsets, filled - 1, slot, false, member.Mounted, member.Character, member.Readiness, member.SavedReadiness, member.Fuel, member.MaxFuel, member.Status7c, member.Status84, member.Status86 | member.GearStatus82, out var gauge)) Gauge(gauge);
             }
         }
         Table.Add(HudEntry, MenuPacket.DrawMode(page, false, false, Window(2 * (_gaugeX & 0x3f), _gaugeY, 0x100, 0x100)));

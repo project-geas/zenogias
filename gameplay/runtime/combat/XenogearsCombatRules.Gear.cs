@@ -21,14 +21,54 @@ public sealed partial class XenogearsCombatRules
     internal static int GearEtherDefence(BattleParticipant actor)=>FoldsGearParts(actor)?unchecked((ushort)(actor.Character.Gear.EtherDefence+actor.Character.Gear.EtherDefenceBonus)):actor.Character.Gear.EtherDefence;
     private static int GearAttribute74(GearState gear)=>gear.Attribute74>=0?gear.Attribute74:throw new InvalidOperationException($"Gear {gear.Id} has no +74 power attribute: its save predates the field and no kernel block has been read (GearKernelRecords).");
     internal static int GearPowerScale(BattleParticipant actor)=>actor.Slot<3?unchecked((byte)(GearAttribute74(actor.Character.Gear)+actor.Character.Gear.Attribute56)):actor.Character.Gear.PowerScale;
-    /// <summary>800982bc..800982d0: Gear +98 gains +4e less the weight penalty +4a; 80098af8 reads it for the reload roll.</summary>
-    internal static int GearAgility(BattleParticipant actor)=>FoldsGearParts(actor)?unchecked((byte)(actor.Character.Gear.Agility+actor.Character.Gear.Attribute4e-actor.Character.Gear.WeightPenalty)):actor.Character.Gear.Agility;
+    /// <summary>800982bc..800982d0: Gear +98 gains +4e less the weight penalty +4a; 80098af8 reads it for the reload roll.
+    /// The battle start 8009892c then caps a party Gear's folded +98 at 16 (80098a04..80098a24).</summary>
+    internal static int GearAgility(BattleParticipant actor)=>FoldsGearParts(actor)?Math.Min(16,(int)unchecked((byte)(actor.Character.Gear.Agility+actor.Character.Gear.Attribute4e-actor.Character.Gear.WeightPenalty))):actor.Character.Gear.Agility;
+
+    /// <summary>
+    /// Retail 8009892c (80071308, once the opening event has returned), after the per-slot pass the encounter's party loop
+    /// holds (+7ah into 800c3aa4, the Gear +98h cap of <see cref="GearAgility"/>; the subtrahends 800d2d10 are battle BSS
+    /// nothing writes): character 8's record +5ah becomes 7 and, when its Gear command word (+16dah) has 2000h, its second
+    /// ability word (+16c2h) gains 800h. While story progress (variable 0, 8006ef64) is below bbh the campaign's Gear records
+    /// are put back: +74h of Gears 0 and 1 (Weltall) becomes 10 (the rebalanced program 16, 80098a88), of 11, 12 9, of 13 8,
+    /// of 14, 15 12; Gear 13's +2 58h, Gear 7's +3 0, Gear 15's +8 28h.
+    /// </summary>
+    internal static void BattleStartRecords(XenoWorld world,BattleState battle)
+    {
+        if(world.Roster.TryGet(8,out var maria))
+        {
+            maria.Agility=7;
+            if((maria.GearCommandFlags&0x2000)!=0)maria.Abilities1|=0x800;
+        }
+        if(world.Variables.Read(0,false)>=0xbb)return;
+        int weltall=battle.Program.WeltallPowerRebalanced?0x10:0xa;
+        GearRecordByte(world,0,0x74,weltall);GearRecordByte(world,1,0x74,weltall);
+        GearRecordByte(world,11,0x74,9);GearRecordByte(world,12,0x74,9);GearRecordByte(world,13,0x74,8);
+        GearRecordByte(world,14,0x74,0xc);GearRecordByte(world,15,0x74,0xc);
+        GearRecordByte(world,13,0x2,0x58);GearRecordByte(world,7,0x3,0);GearRecordByte(world,15,0x8,0x28);
+    }
+
+    /// <summary>One byte of a campaign Gear record: a loaded record's typed field, otherwise the carried save record, which
+    /// owns the bytes of a record nothing has loaded (+74h also on the record object, which resolves it lazily).</summary>
+    private static void GearRecordByte(XenoWorld world,int id,int offset,int value)
+    {
+        var gear=world.Gears[id];
+        switch(offset)
+        {
+            case 0x74:gear.Attribute74=value;break;
+            case 0x2:if(world.GearRecordLoaded(id))gear.FrameId=value;break;
+            case 0x3:if(world.GearRecordLoaded(id))gear.EngineId=value;break;
+            case 0x8:if(world.GearRecordLoaded(id))gear.ArmourId=value;break;
+            default:throw new ArgumentOutOfRangeException(nameof(offset));
+        }
+        if(!world.GearRecordLoaded(id) && world.RecordCarried is { } carried)carried[XenoMemoryCard.GearRecords+id*XenoMemoryCard.GearRecordSize+offset]=(byte)value;
+    }
     internal static int GearAim(BattleParticipant actor)=>unchecked((sbyte)(actor.Slot<3?actor.Character.Gear.FrameAttribute9f+actor.Character.Gear.PowerBonus:actor.Character.Gear.FrameAttribute9f));
     internal static int GearGrazeGuard(BattleParticipant actor)=>actor.Slot<3?unchecked((byte)(actor.Character.Gear.FrameAttribute9c+actor.Character.Gear.AccuracyBonus)):actor.Character.Gear.FrameAttribute9c;
     internal static int GearEtherAmplifier(BattleParticipant actor)=>actor.Slot<3?unchecked((byte)(actor.Character.Gear.FrameAttribute9e+actor.Character.Gear.Attribute54)):actor.Character.Gear.FrameAttribute9e;
 
     /// <summary>Retail 80096fbc: the attack term shared by the on-foot and Gear result handlers.</summary>
-    private static bool Offence(in CombatCommand arguments,BattleParticipant attacker,BattleParticipant target,out int offence,out string? error)
+    private static bool Offence(XenoWorld world,BattleState battle,in CombatCommand arguments,BattleParticipant attacker,BattleParticipant target,out int offence,out string? error)
     {
         var a=attacker.Character;var t=target.Character;var gear=a.Gear;error=null;offence=0;bool ether=(arguments.AttackFlags&0x100)!=0;
         int aAccuracy=a.Status84|a.Status86,aPower=a.Status88|a.Status8a,aElement=a.Status8c|a.Status8e;
@@ -74,18 +114,38 @@ public sealed partial class XenogearsCombatRules
             if(ether)
             {
                 int etherFactor=4+((aPower&0x8000)!=0?1:0)-((a.Status80&0x400)!=0?1:0);
-                int term=(a.CombatEther&0xffff)*(etherFactor&255)/4;if((aPower&0x2000)!=0)term=(term&0xffff)<<1;
-                offence=unchecked((ushort)((term&0xffff)*arguments.Power/20));
+                int product=(a.CombatEther&0xffff)*(etherFactor&255);
+                int term=product/4;if((aPower&0x2000)!=0)term=(term&0xffff)<<1;
+                // Rebalanced 800973b4..800973c8: the twentieth becomes hi(x * 66670000h) plus the stale a0 (the Ether
+                // product, or 66666667h after the command-loadout-4 test) shifted right by 3.
+                offence=battle.Program.OffencePowerModeTwoRebalanced
+                    ?RebalancedTwentieth((term&0xffff)*arguments.Power,a.CommandLoadout==4?0x66666667:product)
+                    :unchecked((ushort)((term&0xffff)*arguments.Power/20));
+            }
+            else if(battle.Program.OffencePowerModeTwoRebalanced)
+            {
+                // Rebalanced 8009b3c0: record flag 2000h takes the attacker's Ether byte (+5bh) in place of the weapon powers;
+                // the power (+11h) is the stale a0 the twentieth adds.
+                int sum=((arguments.AttackFlags&0x2000)!=0?a.CombatEther&0xff:componentPower&0xffff)+(offence&0xffff);
+                offence=RebalancedTwentieth(sum*arguments.Power,arguments.Power);
             }
             else offence=unchecked((ushort)(((offence+componentPower)&0xffff)*arguments.Power/20));
         }
         else offence=unchecked((ushort)(arguments.PowerMode==2?(offence+componentPower)*arguments.Power/20:offence+componentPower));
         if(!arguments.Party)return true;
-        // Party-only tail (800973d0..800975fc): record element bits 20h/10h against the target's weakness word.
-        if((arguments.Element&0x20)!=0)
+        // Party-only tail (800973d0..800975fc): command loadout 7's party-danger and critical boost (8009b46c), record element
+        // bit 20h (or loadout 4) against the target's weakness word, loadout 8's Ether amplifier, loadout 10, element 10h.
+        if(a.CommandLoadout==7)offence=DangerCritical(world,battle,a,offence);
+        if((arguments.Element&0x20)!=0 || a.CommandLoadout==4)
         {
             if((t.Status38&0x20)!=0)offence=unchecked((ushort)(offence+(offence>>2)));
             if((t.Status38&0x60)==0x60)offence=unchecked((ushort)(offence+(offence>>2)));
+        }
+        // 800974a4..80097548: an on-foot loadout-8 ether record scales by the Gear's Ether amplifier (entity +142h, Gear +9eh).
+        if(a.CommandLoadout==8 && !attacker.Mounted && ether)
+        {
+            int scaled=(offence&0xffff)*GearEtherAmplifier(attacker);
+            offence=unchecked((ushort)((scaled<0?scaled+3:scaled)>>2));
         }
         if(a.CommandLoadout==10)offence=unchecked((ushort)(offence+offence/5));
         if((arguments.Element&0x10)!=0 && (t.Status38&0x10)!=0)
@@ -95,14 +155,52 @@ public sealed partial class XenogearsCombatRules
         return true;
     }
 
+    /// <summary>8009b46c(&amp;offence): each party slot of command loadout 0 or 3 below half its HP, and again below a quarter
+    /// (a mounted slot's Gear HP), adds half the offence; then a roll below 10 (60 with trait +32h 200h) multiplies it by 3/2
+    /// (4/2 with trait 400h). The rebalanced program rolls below 25 and 100 (8009b5b0, 8009b604).</summary>
+    private static int DangerCritical(XenoWorld world,BattleState battle,CharacterState actor,int offence)
+    {
+        int count=0;
+        for(int slot=0;slot<3;slot++)
+        {
+            var member=battle[slot];if(!member.Filled)continue;
+            if(member.Character.CommandLoadout is not (0 or 3))continue;
+            ulong hp=unchecked((ulong)member.Hp),maximum=unchecked((ulong)member.MaxHp);
+            if(hp<maximum>>1)count++;
+            if(hp<maximum>>2)count++;
+        }
+        offence&=0xffff;
+        if(count!=0)offence=unchecked((ushort)(offence+count*(offence>>1)));
+        bool rebalanced=battle.Program.DangerCriticalRebalanced;
+        int chance=(actor.Status32&0x200)!=0?(rebalanced?100:60):(rebalanced?25:10),factor=(actor.Status32&0x400)!=0?4:3;
+        if(Roll(world)%100<chance)offence=unchecked((ushort)((factor*offence)>>1));
+        return offence;
+    }
+
+    private static int RebalancedTwentieth(int product,int addend)=>unchecked((ushort)((uint)((int)(((long)product*0x66670000)>>32)+addend)>>3));
+
     /// <summary>Retail 80097610: the defence term shared by both result handlers.</summary>
     private static int Defence(BattleState battle,in CombatCommand arguments,BattleParticipant target)
     {
         var t=target.Character;bool ether=(arguments.AttackFlags&0x100)!=0;
-        int defence=target.Mounted?GearArmour(target):t.CombatDefence+t.Armour;
-        // 80097698..8009772c: the +84h bit 100h boost of the defence byte applies only to a record without the ether flag.
-        if(!ether && !target.Mounted && ((t.Status84|t.Status86)&0x100)!=0)defence=t.CombatDefence*3/2+t.Armour;
-        if(arguments.DefenceMode==1)defence=t.CombatEtherDefence*(ether && ((t.Status88|t.Status8a)&0x4000)!=0?3:2)/2;
+        var rule=battle.Program.FootDefence;
+        int armour=target.Mounted?GearArmour(target):t.Armour;
+        // Rebalanced 80083154: a Gear's armour (+70h) loses half under +80h|+82h bit 2000h.
+        if(target.Mounted && rule==Xeno.Disc.FootDefenceRule.Rebalanced && ((t.Gear.Status80|t.Gear.Status82)&0x2000)!=0)armour-=armour>>1;
+        int defenceByte=t.CombatDefence,accuracy=t.Status84|t.Status86;
+        if(!ether && !target.Mounted)
+        {
+            // Rebalanced 80095c2c: the defence byte * (6 under +84h|+86h bit 4000h, else 4, less 2 under +7ch bit 40h) / 4,
+            // before the retail boost.
+            if(rule==Xeno.Disc.FootDefenceRule.Rebalanced)defenceByte=(defenceByte&0xffff)*(((accuracy&0x4000)!=0?6:4)-((t.Status7c&0x40)!=0?2:0))/4;
+            // 80097698..8009772c: the +84h|+86h boost of the defence byte (bit 100h; the bug-fix patch tests 4000h) applies only to a
+            // record without the ether flag.
+            if((accuracy&(rule==Xeno.Disc.FootDefenceRule.DefenceUpFixed?0x4000:0x100))!=0)defenceByte=(defenceByte&0xffff)*3/2;
+        }
+        int defence=target.Mounted?armour:defenceByte+armour;
+        // 800976a0..800976c4: +88h|+8ah bit 4000h raises an ether record's Ether defence by half. The rebalanced routine
+        // (800976b4, 80095c8c) computes its factor into a register it then discards: the Ether defence is used as read.
+        if(arguments.DefenceMode==1)defence=t.CombatEtherDefence*(rule!=Xeno.Disc.FootDefenceRule.Rebalanced && ether && ((t.Status88|t.Status8a)&0x4000)!=0?3:2)/2;
         defence=unchecked((ushort)defence);
         int dead=0;
         for(int slot=0;slot<3;slot++)if(battle[slot].Filled && (battle[slot].Character.Status7c&0x8000)!=0)dead++;
@@ -117,7 +215,7 @@ public sealed partial class XenogearsCombatRules
     }
 
     /// <summary>Retail 80096494: weapon/record element against weakness and resistance, then the trait-10h scalings.</summary>
-    private static void ElementModifier(in CombatCommand arguments,BattleParticipant attacker,BattleParticipant target,ref int offence,ref int defence,ref int hit)
+    private static void ElementModifier(BattleState battle,in CombatCommand arguments,BattleParticipant attacker,BattleParticipant target,ref int offence,ref int defence,ref int hit)
     {
         var a=attacker.Character;var t=target.Character;bool ether=(arguments.AttackFlags&0x100)!=0;
         int attackElements=attacker.Mounted?a.Gear.Status84|a.Gear.Status86:a.Status8c|a.Status8e;
@@ -133,6 +231,15 @@ public sealed partial class XenogearsCombatRules
         }
         if(element==2 && (resistance&1)!=0 || element==1 && (resistance&2)!=0 || element==4 && (resistance&8)!=0 || element==8 && (resistance&4)!=0)elementFactor+=3;
         offence=unchecked((ushort)(offence*Math.Max(1,elementFactor)/10));
+        // Rebalanced 80095cdc / 80095d14: an elemental attack (record or weapon element) meets a defence factor of 10, raised
+        // by 2 under the target's +88h bit 800h (a Gear's +80h bit 100h) and lowered by 2 under 400h (4000h).
+        if(battle.Program.ElementDefenceRebalanced && element!=0)
+        {
+            int status=target.Mounted?t.Gear.Status80:t.Status88,defenceFactor=10;
+            if((status&(target.Mounted?0x100:0x800))!=0)defenceFactor+=2;
+            if((status&(target.Mounted?0x4000:0x400))!=0)defenceFactor-=2;
+            defence=unchecked((ushort)(defence*defenceFactor/10));
+        }
         if((a.Status32&16)!=0)offence=unchecked((ushort)(offence+offence/5));
         if((t.Status32&16)!=0)defence=unchecked((ushort)(defence+defence/5));
     }
@@ -284,7 +391,7 @@ public sealed partial class XenogearsCombatRules
                 if(battle[candidate].Filled && !battle[candidate].Hidden && battle[candidate].Hp>0 && ((candidate<3 || !battle[candidate].Mounted?battle[candidate].Character.Status7c:battle[candidate].Character.Gear.Status7c)&0xc000)==0){alive=true;break;}
             if(!alive)return CommandResult.Success;
         }
-        if(!TurnEndResults(a,out int hp,out int ep,out int fuel))return CommandResult.Success;
+        if(!TurnEndResults(a,out int hp,out int ep,out int fuel,battle.Program.BoosterFuelStatus82,participant.Mounted))return CommandResult.Success;
         for(int result=0;result<3;result++)
         {
             int amount=result==0?hp:result==1?ep:fuel;if(amount==0)continue;
@@ -302,15 +409,22 @@ public sealed partial class XenogearsCombatRules
     /// <summary>8009ada0(slot, out): the turn-end amounts of an entity, false for a fallen one (+7c bit 8000h) or one with
     /// none of the conditions (an amount can still be 0). HP: +7c bit 800h, a twentieth of +4e; EP: +80 bit 200h or Gear
     /// +7c bit 200h (+120h), a twentieth of +52; fuel: a fiftieth of the tank (+deh) for Gear +7c bit 80h plus one for
-    /// Gear +80 bit 8000h (+124h).</summary>
-    public static bool TurnEndResults(CharacterState a,out int hp,out int ep,out int fuel)
+    /// Gear +80 bit 8000h (+124h). The rebalanced program (8009aeb4 -> 8009cbc4) charges the second fiftieth for any bit
+    /// of Gear +82h (+126h) on a mounted entity (+15ah bit 80h), then Gear +82h bit 4 makes the whole fuel amount 0, else
+    /// bit 1 takes a quarter off it, else bit 2 a half (the generators).</summary>
+    public static bool TurnEndResults(CharacterState a,out int hp,out int ep,out int fuel,bool generators=false,bool mounted=false)
     {
         hp=ep=fuel=0;if((a.Status7c&0x8000)!=0)return false;
         var g=a.Gear;bool any=false;int tank=unchecked((ushort)g.MaxFuel);
         if((a.Status7c&0x800)!=0){hp=unchecked((ushort)a.CombatMaxHp)/20;any=true;}
         if((a.Status80&0x200)!=0 || (g.Status7c&0x200)!=0){ep=unchecked((ushort)a.CombatMaxEp)/20;any=true;}
         if((g.Status7c&0x80)!=0){fuel=tank/50;any=true;}
-        if((g.Status80&0x8000)!=0){fuel+=tank/50;any=true;}
+        if(!generators){if((g.Status80&0x8000)!=0){fuel+=tank/50;any=true;}}
+        else if(g.Status82!=0 && mounted)
+        {
+            fuel+=tank/50;any=true;int saver=g.Status82;
+            fuel=(saver&4)!=0?0:(saver&1)!=0?fuel-(fuel>>2):(saver&2)!=0?fuel-(fuel>>1):fuel;
+        }
         return any;
     }
 
@@ -349,11 +463,13 @@ public sealed partial class XenogearsCombatRules
         // (+84h bit 2000h) is read from the pilot entity on the on-foot branch only (80097254, skipped when mounted).
         ref var packet=ref battle.Damage[target.Slot];
         int power=arguments.Power,hit=GearHit(world,arguments,attacker,target,out var error);if(error!=null)return new(false,error);
-        if(!Offence(arguments,attacker,target,out int offence,out error))return new(false,error!);
+        if(!Offence(world,battle,arguments,attacker,target,out int offence,out error))return new(false,error!);
         offence=unchecked((short)offence);
         if(ether)
         {
-            int amplifier=GearEtherAmplifier(attacker);if((aGear.Status7c&0x100)!=0 || amplifier==0)amplifier=4;
+            int amplifier=GearEtherAmplifier(attacker);
+            if(battle.Program.GearEtherAmplifierHalvedWhenDown){if((aGear.Status7c&0x100)!=0)amplifier>>=1;if(amplifier<4)amplifier=4;}
+            else if((aGear.Status7c&0x100)!=0 || amplifier==0)amplifier=4;
             offence=amplifier*unchecked((ushort)offence)/4;
             if(((aGear.Status80|aGear.Status82)&0x40)!=0)offence+=unchecked((ushort)offence)>>1;
         }
@@ -364,20 +480,23 @@ public sealed partial class XenogearsCombatRules
             // 8009da34..8009daf4: only the Gear's own Ether defence loses the armour-loss percentage.
             int gearDefence=GearEtherDefence(target);if(loss!=0 && gearDefence!=0)gearDefence=gearDefence*(100-loss)/100;
             if(target.Mounted)defence+=gearDefence;
-            if(((tGear.Status80|tGear.Status82)&0x20)!=0)defence+=unchecked((ushort)defence)>>1;
+            if(((tGear.Status80|tGear.Status82)&battle.Program.GearEtherDefenceBoost)!=0)defence+=unchecked((ushort)defence)>>1;
         }
         else if(loss!=0)defence=unchecked((ushort)defence)*(100-loss)/100;
         defence=unchecked((ushort)defence);
-        ElementModifier(arguments,attacker,target,ref offence,ref defence,ref hit);
-        int aPower=aGear.Status80|aGear.Status82,tPower=tGear.Status80|tGear.Status82;
+        ElementModifier(battle,arguments,attacker,target,ref offence,ref defence,ref hit);
+        bool rebalanced=battle.Program.GearPhysicalRebalanced;
+        // Retail: the Gears' +80h|+82h, offence 8 / 2 raise and 4 / 1 lower, defence 4 / 1 raise and 8 / 2 lower. The rebalanced
+        // routine (8009cc7c..8009ce00) reads +80h alone and lowers by its own bits: offence 10h, defence 20h for a tenth.
+        int aPower=rebalanced?aGear.Status80:aGear.Status80|aGear.Status82,tPower=rebalanced?tGear.Status80:tGear.Status80|tGear.Status82;
         if((aPower&8)!=0)offence=unchecked((ushort)(offence+offence/5));
         if((aPower&2)!=0)offence=unchecked((ushort)(offence+offence/10));
         if((aPower&4)!=0)offence=unchecked((ushort)(offence-offence/5));
-        if((aPower&1)!=0)offence=unchecked((ushort)(offence-offence/10));
+        if((aPower&(rebalanced?0x10:1))!=0)offence=unchecked((ushort)(offence-offence/10));
         if((tPower&4)!=0)defence=unchecked((ushort)(defence+defence/5));
         if((tPower&1)!=0)defence=unchecked((ushort)(defence+defence/10));
         if((tPower&8)!=0)defence=unchecked((ushort)(defence-defence/5));
-        if((tPower&2)!=0)defence=unchecked((ushort)(defence-defence/10));
+        if((tPower&(rebalanced?0x20:2))!=0)defence=unchecked((ushort)(defence-defence/10));
         if((arguments.Element&0x10)!=0)
         {
             if((t.Status82&0x40)==0)t.Status80=(t.Status80|0x40)&0xffff;
@@ -388,8 +507,12 @@ public sealed partial class XenogearsCombatRules
         if((arguments.Element&0x20)!=0 && (t.Status82&0x80)==0)t.Status80=(t.Status80|0x80)&0xffff;
         if((t.Status80&0x40)!=0){defence=unchecked((ushort)(defence-(defence>>2)));t.Status80&=0xffbf;}
         if((a.Status80&0x80)!=0){offence=unchecked((ushort)(offence-(offence>>2)));a.Status80&=0xff7f;}
+        int recordPower=power;
         if((flags&0x400)!=0)power=20;
         int amount=defence!=0?(ether?5:4)*offence-(ether?4:3)*defence:(ether?5:4)*offence;
+        // 8009d030..8009d088 (rebalanced): offence * 4 (5) less an eighth of the offence, plus the record's power +11h (read before
+        // flag 400h makes it 20), less defence * 3 (4).
+        if(rebalanced)amount=(ether?5:4)*offence-(offence>>3)+recordPower-(defence!=0?(ether?4:3)*defence:0);
         if(arguments.PowerMode<2)amount=unchecked(power*amount)/20;
         if(amount<=0)amount=0;
         else if(amount<15)amount+=Roll(world)%3;
@@ -407,15 +530,20 @@ public sealed partial class XenogearsCombatRules
             case 3:amount=0;packet.Type=4;break;
             case 4:packet.Type=2;break;
         }
-        // 8009d2b4..8009d300: after a failed cast (800d2dc4) an ether record's nonzero amount is divided by three.
-        if(battle.EtherCastFailed && ether && amount!=0)amount/=3;
+        // 8009d2b4..8009d300: after a failed cast (800d2dc4) an ether record's nonzero amount is divided by three; the rebalanced
+        // routine doubles it (8009d2ec..8009d300).
+        if(battle.EtherCastFailed && ether && amount!=0)amount=rebalanced?amount*2:amount/3;
         packet.Amount=Math.Clamp(amount,0,battle.GearDamageCap);
-        if(packet.Type==0 && (flags&0x800)!=0)
+        bool weaponRider=(flags&0x800)!=0,recordRider=(flags&0x4000)!=0;
+        if(packet.Type==0 && (weaponRider || recordRider))
         {
-            GearStatus(world,target,ref packet,unchecked((sbyte)aGear.WeaponAccuracy0),aGear.WeaponStatusChance0,aGear.WeaponStatusMask0,5,out error);
+            // 8009c3f8..8009c410: 8009dbfc(1) the weapon's status, 8009dbfc(0) the record's own accuracy +1ch, group +1dh and
+            // mask +1eh with its power +11h the duration; retail tests 800h first, a rewritten program may test 4000h first.
+            if(recordRider && (!weaponRider || battle.Program.GearRecordRiderFirst))
+                GearStatus(world,target,ref packet,arguments.Accuracy,arguments.Group,arguments.StatusMask,arguments.Power,out error);
+            else GearStatus(world,target,ref packet,unchecked((sbyte)aGear.WeaponAccuracy0),aGear.WeaponStatusChance0,aGear.WeaponStatusMask0,5,out error);
             if(error!=null)return new(false,error);
         }
-        else if(packet.Type==0 && (flags&0x4000)!=0)return new(false,"Unconverted Gear record status rider.");
         return CommandResult.Success;
     }
 
@@ -467,7 +595,8 @@ public sealed partial class XenogearsCombatRules
         if(record is >=3 and <12)
         {
             attacker.AttackLevel=(battle.GearTurnLevel+255-(record-3)/3)&255;
-            attacker.HyperGauge=(attacker.HyperGauge+record/3+(record switch{5=>1,8=>2,11=>3,_=>0}))&255;
+            // 8009c610..8009c634: the gauge gains the record index / 3; the rebalanced program gains index * 2.
+            attacker.HyperGauge=(attacker.HyperGauge+(battle.Program.HyperGaugeRebalanced?record*2:record/3)+(record switch{5=>1,8=>2,11=>3,_=>0}))&255;
         }
     }
 }

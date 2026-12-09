@@ -94,6 +94,73 @@ internal static class PerfectWorksContracts
     }
 
     /// <summary>Real-disc + real Perfect Works Build file integration check (--pw-check=disc1.bin|pw_repo_dir).</summary>
+    /// <summary>
+    /// A patched disc pair as the installer copies it (e.g. a Perfect Works Build xdelta applied to both discs): every catalogue
+    /// the game builds before its first frame (XenoApp.Start) must come up from the patched tables.
+    /// </summary>
+    public static void RunInstalledCheck(string root)
+    {
+        // An installed pair of discs, or (a .bin path) one disc image of a build variant as disc 1.
+        if (File.Exists(root))
+        {
+            using var image = XenoDisc.OpenImage(root);
+            CheckDisc(image, 1);
+        }
+        else
+        {
+            using var discs = XenoDiscSet.Open(root);
+            for (int number = 1; number <= XenoDiscSet.DiscCount; number++) CheckDisc(discs.Disc(number), number);
+        }
+        Console.WriteLine("PERFECT_WORKS_INSTALLED_CHECK_PASS");
+    }
+
+    private static void CheckDisc(XenoDisc disc, int number)
+    {
+        {
+            var catalogs = DiscMenuCatalogs.For(disc);
+            if (catalogs.Merchants.Length != MenuTables.Merchants || catalogs.CharacterNames.Length != 11) throw new InvalidOperationException($"Disc {number}: incomplete menu catalogues.");
+            foreach (string? error in catalogs.GearMerchantErrors) if (error != null) Console.WriteLine($"  disc {number}: {error}");
+            _ = MenuProgram.Load(disc);
+            // Everything the build's data feeds a decoder: field dialogue, the menu VRAM, the battle overlay's tables, every
+            // world-map package, every Battling Gear, the battle result data and the battle tables.
+            var font = XenoFont.Load(disc);
+            int fields = 0, messages = 0;
+            for (int index = 0; index < FieldArchive.FieldCount(disc); index++)
+            {
+                if (!FieldArchive.IsArchive(disc.Field(index))) continue;
+                var archive = FieldArchive.Load(disc, index); fields++;
+                if (!XenoText.IsEmptyBlock(archive.Dialogue)) messages += XenoText.Messages(archive.Dialogue, wideLead: font.Lead).Count;
+            }
+            foreach (int file in new[] { 3, 4, 5, 7, 8 }) _ = MenuProgram.Load(disc, file);
+            _ = new MenuVram(MenuProgram.Load(disc, 3), font, disc);
+            var overlay = new BattleOverlayTables(disc);
+            _ = overlay.SplineWeights(); _ = overlay.BasicChain(); _ = overlay.DeathblowPatterns();
+            _ = CommandRingTables.Read(overlay); _ = DeathblowDisplayTables.Read(overlay);
+            var worldMap = WorldMapProgram.Load(disc);
+            for (int configuration = 0; configuration < worldMap.MapRecords.Length; configuration++) _ = WorldMapPackage.Load(disc, configuration, worldMap);
+            var battling = new Xeno.Battling.BattlingContent(new Xeno.Battling.BattlingProgram(disc));
+            _ = BattleInterfaceSource.Result(disc, font); _ = BattleResultTables.Load(disc);
+            // Every battle sound bank of directory 0x2c, loaded by the disc's own sound driver.
+            int banks = 0;
+            using (var driver = new XenoSoundDriver(disc.Executable(), new StubAudioSandbox()))
+                for (int file = 0; file < Xeno.Battle.BattleEffectBanks.DirectorySize(disc, 0x2c); file++)
+                {
+                    var data = disc.DirectoryFile(0x2c, file);
+                    if (data.Length >= 4 && data.AsSpan(0, 4).SequenceEqual("wds "u8)) { driver.FreeBank(driver.LoadBank(data)); banks++; }
+                }
+            // The battle HUD's technique and special option lines (directory 35: Gear, on foot, options).
+            int lines = 0;
+            foreach (int file in new[] { 0, -1, 1 })
+            {
+                var table = disc.DirectoryFile(35, file);
+                for (int index = 0; BattleInterfaceSource.Entry(table, index, font.Lead) is { }; index++) lines++;
+            }
+            Console.WriteLine($"  disc {number}: {fields} fields, {messages} messages, {worldMap.MapRecords.Length} world maps, {lines} technique lines, {banks} battle sound banks, Battling content decoded");
+            var program = BattleProgramVariants.Read(new BattleOverlayTables(disc));
+            Console.WriteLine($"  disc {number}: menu, {catalogs.Merchants.Length} merchants, {catalogs.GearMerchants.Length} Gear merchants; battle program {program}; menu program {catalogs.MainMenu.Program}; event overlay {EventOverlayVariants.Read(disc)}; executable {ExecutableVariants.Read(disc)}; Battling rebalanced {new Xeno.Battling.BattlingProgram(disc).Rebalanced}");
+        }
+    }
+
     public static void RunDiscCheck(string spec)
     {
         string[] parts = spec.Split('|', 2);

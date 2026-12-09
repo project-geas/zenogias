@@ -128,6 +128,11 @@ public sealed class BattlingGearRules
     public readonly byte[] MoveDamage=new byte[ComboStates];
     /// <summary>Rule record u8 +0x18: ether shot power; 0 = cannot shoot.</summary>
     public byte ShotPower;
+    /// <summary>Rule record u16 +2 (rebalanced program only, 80078f78): the Gear's HP.</summary>
+    public ushort Hp;
+    /// <summary>Rule record u8 +0x1b..+0x1f (rebalanced program only, 80077c50 and 80077918): boost heat per tick, ramp
+    /// rise, ramp fall, shot heat in eighths, and the stagger load at which this Gear's hits knock down.</summary>
+    public byte BoostHeat, RampRise, RampFall, ShotHeatEighths, KnockDownLoad;
     /// <summary>Rule record u8 +6..+8: three of the four weights the opponent logic copies into its state block at
     /// 80090c88 (0x80 in every retail record); the fourth is byte +9, MoveDamage[0].</summary>
     public readonly byte[] ComputerWeights=new byte[3];
@@ -237,8 +242,17 @@ public sealed class BattlingFighter
     public sbyte ComboEntry=-1;
     /// <summary>+0x88, +0x8c, +0x90, +0x94 (s32): stick ramps left, up, right, down, 0..0x100.</summary>
     public int RampLeft, RampUp, RampRight, RampDown;
-    /// <summary>+0x98, +0x9c (s32): ramp rise and fall per tick, both 0x10 (80078f60).</summary>
+    /// <summary>+0x98, +0x9c (s32): ramp rise and fall per tick, both 0x10 (80078f60); the rebalanced program stores rule
+    /// bytes +0x1c / +0x1d in their low bytes (80077c60), and nothing else writes the words.</summary>
     public int RampRise, RampFall;
+    /// <summary>+0xa0 (s16, rebalanced program only): rule record +0, the factor of the boosted ground speed (80078004).</summary>
+    public short SpeedFactor;
+    /// <summary>+0xac (rebalanced program only): rule byte +0x1b, the heat a boosted tick pays (80078098). The program
+    /// stores the byte and reads the word; nothing writes the upper bytes.</summary>
+    public int BoostHeat;
+    /// <summary>+0xec (u8, rebalanced program only): set by a melee hit (80076190), read and cleared by the next
+    /// reaction (800779c0). The round reset leaves it.</summary>
+    public byte MeleeHit;
     /// <summary>+0xb0 (s32): terrain height under the fighter.</summary>
     public int GroundHeight;
     /// <summary>+0xb4 (s16): HP.</summary>
@@ -487,6 +501,8 @@ public sealed class BattlingFighterTables
     /// <summary>digitalX and digitalY are kernel tables 8005020c and 8005021c (axis byte for a d-pad nibble, held
     /// word >> 12); comboTree is program table 80091178 (next combo state for attack A at state * 2 and for
     /// attack B at state * 2 + 1).</summary>
+    /// <summary>The program's Perfect Works Build rebalance (<see cref="BattlingProgram.Rebalanced"/>).</summary>
+    public bool Rebalanced { get; init; }
     public BattlingFighterTables(BattlingArctangent arctangent, ReadOnlySpan<byte> digitalX, ReadOnlySpan<byte> digitalY, ReadOnlySpan<byte> comboTree)
     {
         if (digitalX.Length!=DigitalEntries || digitalY.Length!=DigitalEntries) throw new ArgumentException("The d-pad axis tables have 16 entries each.");

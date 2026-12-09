@@ -115,6 +115,15 @@ both the data-level changes and the executable/overlay options work automaticall
   Perfect Works Build softsub executable hook (`0x800289dc` / `0x80046208`, cue table `0x80017208`, 4bpp MDEC-strip
   subtitle files) composited onto decoded movie frames by `XenoMovieSubtitles`.
 
+Perfect Works Build also rewrites the battle program (about 190 sites in `0038`). The battle rules read each rewritten
+routine from the installed disc and run the patched version only when the disc holds it (`BattleProgramVariants`);
+retail discs always run the retail rules, and words matching neither are refused. Every rewritten routine is ported:
+damage, offence, defence, element, status timers and notices, the cast roll, post-hit steps, Drives, Billy's
+ammunition element, Def Up, the booster, fuel, readiness and Charge, Hyper Mode, the danger critical, the Weltall
+scale, the camera skip, the Defend AP bank and the gauge colours. The menu and Gear shop routines, the Battling
+rebalance and the battle event dialogue are ported the same way. Field 84's stale jump into the build's shifted code
+runs as on the machine (see the details).
+
 See [Perfect Works Build details](docs/BOOT_RUNTIME.md#perfect-works-build-discs) for exact addresses and verification.
 
 ### Japanese disc support

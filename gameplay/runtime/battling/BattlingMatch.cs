@@ -101,10 +101,22 @@ public sealed partial class BattlingMatch
         var gear=fighter.Body.Gear;
         fighter.Position=default; fighter.Velocity=default; fighter.Impulse=default;
         fighter.Body.ResetScale();
-        fighter.RampRise=0x10; fighter.RampFall=0x10;
-        fighter.Hp=300; fighter.ShownHp=300; fighter.MaxHp=300; fighter.ShotHeat=0x480; fighter.HpBarFlash=0xf0;
+        if (State.Tables.Rebalanced)
+        {
+            // The rebalanced 80078f5c..80078fc8: 80077c50 loads the ramps, speed factor and boost heat from the rule
+            // record, HP is its +2 and the shot heat its +0x1e times 8; the bar halfword store leaves the previous value 0.
+            var rules=fighter.Gear;
+            fighter.RampRise=rules.RampRise; fighter.RampFall=rules.RampFall; fighter.SpeedFactor=rules.PowerPercent; fighter.BoostHeat=rules.BoostHeat;
+            fighter.Hp=fighter.ShownHp=fighter.MaxHp=(short)rules.Hp; fighter.ShotHeat=(short)(rules.ShotHeatEighths<<3);
+        }
+        else
+        {
+            fighter.RampRise=0x10; fighter.RampFall=0x10;
+            fighter.Hp=300; fighter.ShownHp=300; fighter.MaxHp=300; fighter.ShotHeat=0x480;
+        }
+        fighter.HpBarFlash=0xf0;
         fighter.Facing=0; fighter.Locomotion=0; fighter.Action=0; fighter.Heat=0; fighter.OverheatDamage=0; fighter.OverheatAlarm=0;
-        fighter.HpBar=0x7f; fighter.PreviousHpBar=0x7f; fighter.DamageTaken=0; fighter.ComboState=0; fighter.Stagger=0; fighter.StaggerLoad=0;
+        fighter.HpBar=0x7f; fighter.PreviousHpBar=State.Tables.Rebalanced?(byte)0:(byte)0x7f; fighter.DamageTaken=0; fighter.ComboState=0; fighter.Stagger=0; fighter.StaggerLoad=0;
         fighter.HitStun=0; fighter.DownTimer=0;
         for (int index=0;index<BattlingFighter.ProjectileCount;index++) { fighter.Projectiles[index].Active=0; fighter.Projectiles[index].Life=0; }
         for (int index=0;index<BattlingFighter.VolumeCount;index++) fighter.Volumes[index].State=0;

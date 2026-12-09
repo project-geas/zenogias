@@ -244,7 +244,7 @@ public sealed class EquipScreenState
         if(Cursor!=_shownCursor || Top!=_shownTop || member)
         {
             if(_preview)CharacterEquipRules.Field(Character,Row,Page)=_ids[Top+Cursor];
-            _preview=true;_equipment.Recalculate(Character);Shown=CharacterEquipmentCatalog.Display(Character);Recalculations++;
+            _preview=true;_equipment.Recalculate(Character);Shown=CharacterEquipmentCatalog.Display(Character,_equipment.Program);Recalculations++;
             _shownCursor=Cursor;_shownTop=Top;
             // 801d8644 with the list open: a value unlike the snapshot's sets the compare flag.
             if(ListOpen && !Shown.Equals(_snapshot.Shown))Compared=true;

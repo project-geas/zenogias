@@ -47,7 +47,7 @@ public sealed partial class GearEquipmentCatalog
 
     /// <summary>801e433c: the accessory-derived fields, the weight penalty (801e4928) and the pilot's Special Options bit.</summary>
     private void MenuAccessories(GearState gear,CharacterState pilot) =>
-        ApplyAccessories(gear,pilot,abilitiesMask:0xfb6f,includeEtherAmp:true,clearCommandOnlyIfHeld:true);
+        ApplyAccessories(gear,pilot,abilitiesMask:0xfb6f,includeEtherAmp:true,clearCommandOnlyIfHeld:true,menu:true);
 
     /// <summary>801e4754 (byte-equal to the shop's 801d6738): the weapon words; Gears 5 and 13 take three of them.</summary>
     private void MenuWeapons(GearState gear) => ApplyWeapons(gear);

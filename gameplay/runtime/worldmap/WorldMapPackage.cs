@@ -158,7 +158,9 @@ public sealed class WorldMapPackage
         var offsets = new int[count + 1];
         for (int index = 0; index <= count; index++) offsets[index] = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(4 + index * 4));
         bool sorted = true; for (int index = 1; index <= count; index++) sorted &= offsets[index] >= offsets[index - 1];
-        if (offsets[0] != 4 + (count + 1) * 4 || !sorted || offsets[count] > data.Length || data.Length >= offsets[count] + 8) throw new InvalidDataException($"Invalid world-map {Configuration} metadata section table.");
+        // The packer pads the unpacked file past the last section with zeros: under 8 bytes on retail, up to 11 on the Perfect
+        // Works Build's maps 1, 4, 5 and 6. Anything else after the last section is refused.
+        if (offsets[0] != 4 + (count + 1) * 4 || !sorted || offsets[count] > data.Length || data.AsSpan(offsets[count]).ContainsAnyExcept((byte)0)) throw new InvalidDataException($"Invalid world-map {Configuration} metadata section table (first {offsets[0]:x}, sorted {sorted}, end {offsets[count]:x}, length {data.Length:x}).");
         for (int index = 0; index < SectionNames.Length; index++) _sections[SectionNames[index]] = (offsets[index], offsets[index + 1]);
         HasRegions = count == 0x1a;
         if (!HasRegions) return;

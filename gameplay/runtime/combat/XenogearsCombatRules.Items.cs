@@ -110,7 +110,8 @@ public sealed partial class XenogearsCombatRules
         if ((flags&0x1000)!=0) { actor.Status80=0;actor.CommandsEnabled&=0xffdf; }
         if ((flags&0x100)!=0)
         {
-            if (actor.CommandLoadout==2 && (actor.Status88&0x400)!=0) for (int index=22;index<=32;index++) if (index!=23) recipient.AbilityTargets[index]=0x2000;
+            // 80098f54..80098f64: an ether item on a command-loadout-2 recipient calls 8009ac48(slot, 0).
+            if (actor.CommandLoadout==2) RestoreDescriptors(battle,recipient);
             actor.Status7c=actor.Status80=actor.Status84=actor.Status88=actor.Status8c=0;
             actor.Hp=unchecked((ushort)(unchecked((int)actor.CombatMaxHp*factor)/10));items.ResultMask|=1<<recipient.Slot;
             // Retail 800722cc..800722e0: a revived combatant (800d2c9e) clears its dead ready mark (-1/0xff) and reloads readiness from ReadinessSaved.

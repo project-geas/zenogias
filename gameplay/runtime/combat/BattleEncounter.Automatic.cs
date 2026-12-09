@@ -29,7 +29,7 @@ public sealed partial class BattleEncounter
                 return new(false,$"80081004: character {actor.Character.Id}'s Ether {choice.Ability} (record {22+choice.Ability}) has no decoded attack record.");
             var paid=Commands.ExecuteImmediate(World,new CombatCommand(CombatOperation.PayAutomaticEther,actor,Power:technique.Cost));if (!paid.Succeeded) return paid;
             if (choice.Guarded) return CommandResult.Success;
-            int mask=State.AbilityTargets.Scope(State,technique.Descriptor,target);
+            int mask=State.AbilityTargets.Scope(State,actor.RecordDescriptors[technique.Record],target);
             if (technique.PrepareAnimation>=0) State.PlayerPlan.Add(new(BattleActionKind.CastPrepare,Animation:technique.PrepareAnimation));
             State.PlayerPlan.Add(new(BattleActionKind.Attack,DamageRecord:technique.Record,Animation:technique.Animation,TargetMask:mask));
             queue.ExpectedActor=actor;queue.ExpectedProgram=BattleProgram.PlayerTechnique;queue.Requested=checked(queue.Requested+1);return CommandResult.Success;

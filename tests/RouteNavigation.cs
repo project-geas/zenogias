@@ -36,6 +36,8 @@ internal static class RouteNavigation
     internal static (double X0, double Z0, double X1, double Z1) NavRim;
     internal static bool NavRimValid;
     internal static bool NavWait { get; private set; }
+    /// <summary>The last plan reaches the goal itself (not the reachable triangle nearest it).</summary>
+    internal static bool NavReached { get; private set; }
     private static Xeno.Disc.FieldWalkmesh? _navMesh;
     private static Dictionary<int, List<int>> _navCross = new();
 
@@ -52,7 +54,7 @@ internal static class RouteNavigation
     internal static (double X, double Z)? NavigateAim(Xeno.Disc.FieldWalkmesh? mesh, Xeno.Field.IFieldHost host, Xeno.Field.FieldInterpreter interpreter, Fixed3 me, int gx, int gz, int quad, out RouteFieldTrigger.Goal? resolvedQuad, int boxTarget = -1, int roundTarget = -1)
     {
         int approachTarget = boxTarget >= 0 ? boxTarget : roundTarget;
-        NavNote = "no walkmesh"; NavPathTriangles = -1; NavJump = NavWait = false; NavSteep = false; NavRimValid = false; _navPortal = null; resolvedQuad = null;
+        NavNote = "no walkmesh"; NavPathTriangles = -1; NavJump = NavWait = NavReached = false; NavSteep = false; NavRimValid = false; _navPortal = null; resolvedQuad = null;
         (double X, double Z)? Wait(string reason) { NavWait = true; NavNote += " " + reason; return null; }
         int controlled = host.ControlledActor, layer = host.ActorLayer(controlled);
         if (mesh == null || mesh.Layers.Length < 2 || (uint)layer >= (uint)mesh.Layers.Length - 1) return Wait("no navigation surface");
@@ -79,13 +81,21 @@ internal static class RouteNavigation
                 for (int t = 0; t < mesh.Layers[l].Triangles.Length; t++)
                 {
                     int node = l << 16 | t; var c = Centroid(node); var list = new List<int>();
+                    // A step-on triangle (material 4) lifts the body to the next surface above, at any height (80084e44).
+                    int material = mesh.Layers[l].Triangles[t].Material;
+                    bool stepOn = material < mesh.Materials.Length && (mesh.Materials[material] & 4) != 0;
+                    int lift = -1; double liftRise = double.MaxValue;
                     for (int l2 = 0; l2 < bodies; l2++)
                         if (l2 != l)
                             for (int t2 = 0; t2 < mesh.Layers[l2].Triangles.Length; t2++)
                             {
                                 int other = l2 << 16 | t2;
-                                if (Inside(other, c.X, c.Z) && HeightAt(other, c.X, c.Z) - c.Y is >= -12 and <= 40) list.Add(other);
+                                if (!Inside(other, c.X, c.Z)) continue;
+                                double rise = HeightAt(other, c.X, c.Z) - c.Y;
+                                if (rise is >= -12 and <= 40) list.Add(other);
+                                else if (stepOn && rise < -12 && -rise < liftRise) { lift = other; liftRise = -rise; }
                             }
+                    if (lift >= 0) list.Add(lift);
                     if (list.Count > 0) _navCross[node] = list;
                 }
         }
@@ -419,6 +429,7 @@ internal static class RouteNavigation
             goals.Add(reached);
             NavNote += $" trigger-goal=({gx},{gz}) height-test={resolvedQuad.Value.Height}";
         }
+        NavReached = reached >= 0;
         if (reached < 0)
         {
             // The goal is not on the walk (an actor standing on a closed surface, a quad over a wall): the player walks to

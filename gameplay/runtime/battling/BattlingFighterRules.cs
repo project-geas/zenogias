@@ -20,7 +20,8 @@ public static class BattlingFighterRules
     static void Rumble(BattlingMatchState match, BattlingFighter fighter, int strength)=>match.Record(BattlingPresentationKind.Rumble,fighter.Index,BattlingAnchor.None,strength,0);
 
     // Damage of the move that enters a combo state: rule record byte 9 + state times the power percentage over 100.
-    static int MoveDamage(BattlingGearRules gear, int state)=>unchecked(gear.MoveDamage[state]*gear.PowerPercent)/100;
+    // The rebalanced program takes the byte as it is (800765b8, 80077c44): rule +0 is the speed factor there.
+    static int MoveDamage(BattlingGearRules gear, int state, BattlingMatchState match)=>match.Tables.Rebalanced?gear.MoveDamage[state]:unchecked(gear.MoveDamage[state]*gear.PowerPercent)/100;
 
     /// <summary>800764cc: start of a fighter's tick. Ground speed and the pending reaction are zeroed; the boost
     /// and guard requests are dropped unless the program runs the tutorial (state 7); the skid flag is dropped;
@@ -35,7 +36,7 @@ public static class BattlingFighterRules
         fighter.AnimationSpeed=(short)(unchecked(fighter.BaseAnimationSpeed*match.MotionSpeed)>>8);
         if (fighter.ComboState==0) return;
         ref BattlingComboReadout readout=ref match.Readouts[(fighter.Flags&F.PlayerTwo)!=0?1:0];
-        readout.ComboState=fighter.ComboState; readout.Damage=(byte)MoveDamage(fighter.Gear,fighter.ComboState);
+        readout.ComboState=fighter.ComboState; readout.Damage=(byte)MoveDamage(fighter.Gear,fighter.ComboState,match);
     }
 
     /// <summary>800767c8: asks for a quick step. Needs the fighters within 0x200 on X and Z, no step in
@@ -97,12 +98,14 @@ public static class BattlingFighterRules
         if ((pressed&BattlingPad.Shot)!=0) { fighter.Push(BattlingCommand.Shot); fighter.ShotsFired=unchecked(fighter.ShotsFired+1); }
         if ((pressed&BattlingPad.Jump)!=0) { fighter.ClearQueue(); fighter.Push(BattlingCommand.Jump); }
         if ((held&BattlingPad.Boost)!=0) fighter.Flags|=F.BoostRequested;
-        if ((pressed&BattlingPad.Boost)!=0) fighter.ClearQueue();
+        // The rebalanced 80076ab0 empties the queue on a fresh guard as on a fresh boost, and not every tick guard is held.
+        bool rebalanced=match.Tables.Rebalanced;
+        if ((pressed&(rebalanced?BattlingPad.Boost|BattlingPad.Guard:BattlingPad.Boost))!=0) fighter.ClearQueue();
         int fall=fighter.RampFall;
         if ((held&BattlingPad.Guard)!=0)
         {
             fighter.Flags|=F.GuardRequested|F.StickHeld;
-            fighter.ClearQueue();
+            if (!rebalanced) fighter.ClearQueue();
             fall=unchecked(fall<<2);
         }
         else fighter.Flags&=~F.GuardCountMask;
@@ -144,13 +147,21 @@ public static class BattlingFighterRules
     /// it is less than the HP, the heat stays at 0x1000, the damage is owed (+0xba) and added to the shot
     /// (kind 1) or boost (kind 2) total; otherwise the cost is taken back, nothing is owed, sound 0x2e plays
     /// (not in program state 4) and the payment is refused.</summary>
+    /// <summary>The rebalanced 80073e78: the overflow times 60000000h, the high word over 8 less the low word's sign
+    /// (3x/64 rounded down, plus 1 when bit 2 of 3x is set).</summary>
+    static int RebalancedOverheat(int overflow)
+    {
+        long product=(long)overflow*0x60000000;
+        return ((int)(product>>32)>>3)-((int)product>>31);
+    }
+
     public static bool PayHeat(BattlingFighter fighter, BattlingMatchState match, int cost, int kind)
     {
         if (match.GameKind==4 || match.GameKind==6) return true;
         int raised=unchecked((ushort)fighter.Heat+cost);
         fighter.Heat=(short)raised;
         if (fighter.Heat<=0x1000) return true;
-        int damage=(fighter.Heat-0x1000)/20;
+        int damage=match.Tables.Rebalanced?RebalancedOverheat(fighter.Heat-0x1000):(fighter.Heat-0x1000)/20;
         if (damage>=fighter.Hp)
         {
             fighter.Heat=(short)unchecked(raised-cost); fighter.OverheatDamage=0;
@@ -184,9 +195,25 @@ public static class BattlingFighterRules
     {
         if (fighter.HpBarFlash!=0) fighter.HpBarFlash-=0x10;
         if (fighter.Locomotion==BattlingLocomotion.KnockedOut) return;
-        if (fighter.Stagger>20) fighter.Stagger=20;
-        if (fighter.Stagger!=0) fighter.Stagger--; else fighter.Flags&=~F.AnimationRestart;
-        if (fighter.StaggerLoad!=0) fighter.StaggerLoad--;
+        if (match.Tables.Rebalanced)
+        {
+            // The rebalanced 8007706c..800770d4 (80076418): the load drains by 2 only while the counter is 0; the counter
+            // counts down from at most 15 while guarding and 20 otherwise. Its clamp also stores the value at +0xc8 of
+            // the register $s2 holds, the program's 8002c59c object and not a fighter; nothing here models it.
+            if (fighter.StaggerLoad!=0 && fighter.Stagger==0) fighter.StaggerLoad=(short)System.Math.Max(fighter.StaggerLoad-2,0);
+            if (fighter.Stagger!=0)
+            {
+                bool guarding=(fighter.Flags&F.Guarding)!=0;
+                fighter.Stagger=fighter.Stagger<(guarding?0x10:0x15)?fighter.Stagger-1:(guarding?0xe:0x13);
+            }
+            else fighter.Flags&=~F.AnimationRestart;
+        }
+        else
+        {
+            if (fighter.Stagger>20) fighter.Stagger=20;
+            if (fighter.Stagger!=0) fighter.Stagger--; else fighter.Flags&=~F.AnimationRestart;
+            if (fighter.StaggerLoad!=0) fighter.StaggerLoad--;
+        }
         if (fighter.ComboLock!=0) fighter.ComboLock--;
         if (fighter.HitStun!=0) fighter.HitStun--;
         else { fighter.ChainHits=0; fighter.Flags=fighter.Flags&~F.FlinchMask|F.FlinchRest; }
@@ -196,11 +223,17 @@ public static class BattlingFighterRules
         if (fighter.Heat!=0)
         {
             int cooling=8;
-            if ((fighter.Locomotion&BattlingLocomotion.Moving)!=0)
+            F surface=fighter.Flags&F.SurfaceMask;
+            if (match.Tables.Rebalanced)
             {
-                F surface=fighter.Flags&F.SurfaceMask;
-                cooling=surface==Surface3?((fighter.Gear.ClassBits&4)!=0?8:2):surface==Surface1?6:4;
+                // The rebalanced 80077174..800771d8: 6 moving and 8 standing, one more on class 3, one less on class 1
+                // without Gear class bit 4.
+                cooling=(fighter.Locomotion&BattlingLocomotion.Moving)!=0?6:8;
+                if (surface==Surface3) cooling++;
+                else if (surface==Surface1 && (fighter.Gear.ClassBits&4)==0) cooling--;
             }
+            else if ((fighter.Locomotion&BattlingLocomotion.Moving)!=0)
+                cooling=surface==Surface3?((fighter.Gear.ClassBits&4)!=0?8:2):surface==Surface1?6:4;
             fighter.Heat=(short)(fighter.Heat-cooling);
             if (fighter.Heat<0) fighter.Heat=0;
         }
@@ -274,11 +307,11 @@ public static class BattlingFighterRules
 
     /// <summary>8007762c(fighter, angle, shift, lift): knock-down. Animation 8, 60 ticks down, stagger counter
     /// and load 0x28, locomotion 4, action free, the touched-down mark and the leave request cleared, then the
-    /// knock-back.</summary>
-    public static void KnockDown(BattlingFighter fighter, int angle, int shift, int lift)
+    /// knock-back. The rebalanced program clears the load instead (80077650).</summary>
+    public static void KnockDown(BattlingFighter fighter, int angle, int shift, int lift, bool rebalanced=false)
     {
         fighter.Animation=BattlingAnimation.KnockDown; fighter.StartedAnimation=BattlingAnimation.Restart;
-        fighter.DownTimer=0x3c; fighter.StaggerLoad=0x28; fighter.Stagger=0x28;
+        fighter.DownTimer=0x3c; fighter.StaggerLoad=rebalanced?(short)0:(short)0x28; fighter.Stagger=0x28;
         fighter.Locomotion=BattlingLocomotion.Down; fighter.Action=BattlingAction.Free;
         fighter.Flags=(fighter.Flags|F.AnimationRestart)&~F.LeaveAnimation;
         fighter.Marks&=~M.TouchedDown;
@@ -329,6 +362,7 @@ public static class BattlingFighterRules
         BattlingFighter opponent=fighter.Opponent;
         if (BattlingMath.DistanceXZ(in fighter.Position,in opponent.Position)<BattlingMath.DistanceXZ(in fighter.HitPosition,in opponent.Position)) angle+=0x800;
         int kind=unchecked(fighter.PendingReaction-1)&7;
+        if (match.Tables.Rebalanced) { strength=RebalancedReaction(fighter,kind,angle); Rumble(match,fighter,strength); return; }
         if (kind==2)
         {
             fighter.Animation=BattlingAnimation.FlinchHigh; fighter.StartedAnimation=BattlingAnimation.Restart;
@@ -344,6 +378,32 @@ public static class BattlingFighterRules
         }
         else Knock(fighter,angle,10,kind==1?0:0x1e);
         Rumble(match,fighter,strength);
+    }
+
+    /// <summary>The rebalanced 80077918..800779fc: the attacker's rule byte +0x1f is the stagger load that knocks down
+    /// (the load must stay below it). Kind 3, or kind 2 at the load: knock-down 11 lift 0x80. Kind 2: animation 6,
+    /// knock-back 12 lift 0x64. Others: at the load, or four chained hits (five after a melee hit, whose mark this
+    /// clears), knock-down 10 lift 0xa0 with rumble 0xf, the chain count's and the counter's low bytes cleared; else a
+    /// knock-back 10 with lift 0 for kind 1 and 0x1e otherwise. Returns the rumble.</summary>
+    static int RebalancedReaction(BattlingFighter fighter, int kind, int angle)
+    {
+        bool below=fighter.StaggerLoad<fighter.Opponent.Gear.KnockDownLoad;
+        if (kind==3 || kind==2 && !below) { KnockDown(fighter,angle,11,0x80,true); return 4; }
+        if (kind==2)
+        {
+            fighter.Animation=BattlingAnimation.FlinchHigh; fighter.StartedAnimation=BattlingAnimation.Restart;
+            fighter.Flags|=F.AnimationRestart;
+            Knock(fighter,angle,12,0x64);
+            return 4;
+        }
+        if (below)
+        {
+            int limit=fighter.MeleeHit!=0?5:4; fighter.MeleeHit=0;
+            if ((fighter.ChainHits&0xff)<limit) { Knock(fighter,angle,10,kind==1?0:0x1e); return 4; }
+        }
+        KnockDown(fighter,angle,10,0xa0,true);
+        fighter.ChainHits=(short)(fighter.ChainHits&~0xff); fighter.Stagger&=~0xff;
+        return 0xf;
     }
 
     // The lunge of an attack and the skid of a quick step, shared by the standing and moving states.
@@ -402,13 +462,14 @@ public static class BattlingFighterRules
                     fighter.ComboState=state;
                     if ((fighter.Locomotion&BattlingLocomotion.Airborne)!=0) break;
                     ref readonly BattlingComboEntry entry=ref gear.Combos[state];
-                    if (entry.Attack==0) { fighter.ComboLock=15; fighter.ClearQueue(); break; }
+                    // The rebalanced 80077c78 leaves no lock-out after a move the Gear lacks.
+                    if (entry.Attack==0) { fighter.ComboLock=match.Tables.Rebalanced?(short)0:(short)15; fighter.ClearQueue(); break; }
                     fighter.Animation=(byte)(entry.Attack+BattlingAnimation.FirstAttack); fighter.StartedAnimation=BattlingAnimation.Restart;
                     fighter.Flags|=F.AnimationRestart|F.Reaim;
                     if (entry.Lunge!=0) lunge=true;
                     fighter.Action=BattlingAction.Attacking;
                     fighter.ComboEntry=(sbyte)state;
-                    fighter.AttackDamage=MoveDamage(gear,state);
+                    fighter.AttackDamage=MoveDamage(gear,state,match);
                     break;
                 case BattlingCommand.Shot:
                     if (fighter.ComboLock!=0 || gear.ShotPower==0 || gear.Id==0x29) break;
@@ -474,11 +535,13 @@ public static class BattlingFighterRules
                 fighter.StickMagnitude=0;
                 break;
         }
-        fighter.GroundSpeed=unchecked(unchecked(fighter.StickMagnitude*fighter.MoveSpeed)*fighter.AnimationSpeed)>>16;
+        // The rebalanced 80078004 scales by the Gear's speed factor (rule +0) in place of the tick's animation speed.
+        int scale=match.Tables.Rebalanced?fighter.SpeedFactor:fighter.AnimationSpeed;
+        fighter.GroundSpeed=unchecked(unchecked(fighter.StickMagnitude*fighter.MoveSpeed)*scale)>>16;
         if ((fighter.Flags&F.BoostRequested)==0) fighter.Marks&=~M.BoostRefused;
         else if (fighter.Action==BattlingAction.Free && (fighter.Marks&M.BoostRefused)==0 && fighter.GroundSpeed>0x30 && fighter.Locomotion!=2 && fighter.Locomotion!=3)
         {
-            if (PayHeat(fighter,match,0x20,2)) { fighter.GroundSpeed=unchecked(fighter.GroundSpeed<<1); fighter.WalkRate=(byte)(fighter.WalkRate<<1); }
+            if (PayHeat(fighter,match,match.Tables.Rebalanced?fighter.BoostHeat:0x20,2)) { fighter.GroundSpeed=unchecked(fighter.GroundSpeed<<1); fighter.WalkRate=(byte)(fighter.WalkRate<<1); }
             else { fighter.Flags&=~F.BoostRequested; fighter.Marks|=M.BoostRefused; }
             if (match.CameraDivisor>=2) match.CameraDivisor=1;
         }

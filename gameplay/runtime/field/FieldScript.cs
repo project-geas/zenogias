@@ -50,8 +50,11 @@ public sealed class FieldScript
     /// <summary>Whether variable byte offset <paramref name="variable"/> reads unsigned (800a3018).</summary>
     public bool IsUnsigned(int variable)
     {
-        if ((uint)variable >= 0x800) throw new ArgumentOutOfRangeException(nameof(variable), $"Variable 0x{variable:x} lies outside the 2 KiB bank.");
+        // 800a3018 indexes the bitmap at the script's start ([800adbf8]) with any 16-bit offset: past the bank's 0x80 bytes
+        // of bits it reads the script's following bytes, as the machine does.
+        if ((uint)variable > 0xffff) throw new ArgumentOutOfRangeException(nameof(variable), $"Variable 0x{variable:x} is not a 16-bit offset.");
         int word = variable >> 6, bit = (variable >> 1) & 0x1f;
+        if (word * 4 + 4 > _file.Length) throw new ArgumentOutOfRangeException(nameof(variable), $"Variable 0x{variable:x}'s signedness bit lies past the script.");
         return (BinaryPrimitives.ReadUInt32LittleEndian(_file.AsSpan(word * 4)) & (1u << bit)) != 0;
     }
 }

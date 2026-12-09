@@ -106,6 +106,11 @@ public sealed partial class CharacterState
                         case "ep": schema.Integer(prefix + stat.Name, world => resolve(world).Ep, (world, value) => resolve(world).Ep = value); break;
                         case "max_ep": schema.Integer(prefix + stat.Name, world => resolve(world).MaxEp, (world, value) => resolve(world).MaxEp = value); break;
                         case "weight_base": schema.Integer(prefix + stat.Name, world => resolve(world).WeightBase, (world, value) => resolve(world).WeightBase = checked((int)value)); break;
+                        case "drive_attack": schema.Integer(prefix + stat.Name, world => resolve(world).DriveAttack, (world, value) => resolve(world).DriveAttack = checked((int)value)); break;
+                        case "drive_defence": schema.Integer(prefix + stat.Name, world => resolve(world).DriveDefence, (world, value) => resolve(world).DriveDefence = checked((int)value)); break;
+                        case "drive_ether": schema.Integer(prefix + stat.Name, world => resolve(world).DriveEther, (world, value) => resolve(world).DriveEther = checked((int)value)); break;
+                        case "drive_ether_defence": schema.Integer(prefix + stat.Name, world => resolve(world).DriveEtherDefence, (world, value) => resolve(world).DriveEtherDefence = checked((int)value)); break;
+                        case "drive_agility": schema.Integer(prefix + stat.Name, world => resolve(world).DriveAgility, (world, value) => resolve(world).DriveAgility = checked((int)value)); break;
                         case "attack_bonus": schema.Integer(prefix + stat.Name, world => resolve(world).AttackBonus, (world, value) => resolve(world).AttackBonus = checked((int)value)); break;
                         case "defence_bonus": schema.Integer(prefix + stat.Name, world => resolve(world).DefenceBonus, (world, value) => resolve(world).DefenceBonus = checked((int)value)); break;
                         case "agility_bonus": schema.Integer(prefix + stat.Name, world => resolve(world).AgilityBonus, (world, value) => resolve(world).AgilityBonus = checked((int)value)); break;

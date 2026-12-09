@@ -27,7 +27,7 @@ internal static class MenuCatalogSource
     public static MainMenuCatalog MainMenu => Catalogs.MainMenu;
     public static GearEquipmentCatalog GearEquipment => Catalogs.GearEquipment;
     /// <summary>Gear merchant <paramref name="merchant"/>'s catalogue from the disc (MenuTables.GearMerchant).</summary>
-    public static GearMerchantCatalog GearMerchant(int merchant) { _ = Catalogs; return new(new MenuTables(_disc!).GearMerchant(merchant)); }
+    public static GearMerchantCatalog GearMerchant(int merchant) { _ = Catalogs; return new(new MenuTables(_disc!).GearMerchant(merchant), Catalogs.GearEquipment); }
     public static void Dump(string path)
     {
         using var disc = XenoDisc.OpenImage(Image ?? throw new ArgumentException("--dump-menu-catalog needs --disc-image=<disc1.bin>."));

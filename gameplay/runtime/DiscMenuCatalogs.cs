@@ -42,13 +42,13 @@ public sealed class DiscMenuCatalogs
     private DiscMenuCatalogs(XenoDisc disc)
     {
         var tables = new MenuTables(disc);
-        MainMenu = new(tables.MainMenu());
+        MainMenu = new(tables.MainMenu(), MenuProgramVariants.Read(disc));
         Merchants = Enumerable.Range(0, MenuTables.Merchants).Select(m => new ShopCatalog(tables.Merchant(m))).ToArray();
         // One Gear parts table: the menu's Gear entry and the Gear merchants share it.
         GearEquipment = (MainMenu.Gear ?? throw new InvalidOperationException("The disc's main-menu catalogue has no Gear tables.")).Equipment;
         GearMerchants = Enumerable.Range(0, MenuTables.GearMerchants).Select(m =>
         {
-            try { return new GearMerchantCatalog(tables.GearMerchant(m)); }
+            try { return new GearMerchantCatalog(tables.GearMerchant(m), GearEquipment); }
             catch (ArgumentException error) { GearMerchantErrors[m] = $"Gear merchant {m}: {error.Message} ({tables.GearMerchant(m).GetRawText()})"; return null; }
         }).OfType<GearMerchantCatalog>().ToArray();
         var names = tables.Names;

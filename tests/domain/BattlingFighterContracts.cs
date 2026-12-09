@@ -49,6 +49,9 @@ public static class BattlingFighterContracts
         fields.Add(new("ramp_down",f=>f.RampDown,(f,v)=>f.RampDown=(int)v));
         fields.Add(new("ramp_rise",f=>f.RampRise,(f,v)=>f.RampRise=(int)v));
         fields.Add(new("ramp_fall",f=>f.RampFall,(f,v)=>f.RampFall=(int)v));
+        // Perfect Works Build rebalance fields (+0xa0, +0xac, and +0xec below); retail never writes them.
+        fields.Add(new("speed_factor",f=>f.SpeedFactor,(f,v)=>f.SpeedFactor=(short)v));
+        fields.Add(new("boost_heat",f=>f.BoostHeat,(f,v)=>f.BoostHeat=(int)v));
         fields.Add(new("ground_height",f=>f.GroundHeight,(f,v)=>f.GroundHeight=(int)v));
         fields.Add(new("hp",f=>f.Hp,(f,v)=>f.Hp=(short)v));
         fields.Add(new("heat",f=>f.Heat,(f,v)=>f.Heat=(short)v));
@@ -70,6 +73,7 @@ public static class BattlingFighterContracts
         fields.Add(new("flags",f=>(uint)f.Flags,(f,v)=>f.Flags=(BattlingFighterFlags)(uint)v));
         fields.Add(new("marks",f=>(uint)f.Marks,(f,v)=>f.Marks=(BattlingFighterMarks)(uint)v));
         fields.Add(new("stagger",f=>f.Stagger,(f,v)=>f.Stagger=(int)v));
+        fields.Add(new("melee_hit",f=>f.MeleeHit,(f,v)=>f.MeleeHit=(byte)v));
         fields.Add(new("chain_hits",f=>f.ChainHits,(f,v)=>f.ChainHits=(short)v));
         fields.Add(new("turn_offset",f=>f.TurnOffset,(f,v)=>f.TurnOffset=(int)v));
         fields.Add(new("pending_reaction",f=>f.PendingReaction,(f,v)=>f.PendingReaction=(int)v));
@@ -142,7 +146,9 @@ public static class BattlingFighterContracts
     static BattlingGearRules Gear(JsonElement values)
     {
         // id, class bits, power percent, shot power, body radius, 15 damages, 15 combo records.
-        var gear=new BattlingGearRules { Id=values[0].GetByte(), ClassBits=values[1].GetByte(), PowerPercent=values[2].GetInt16(), ShotPower=values[3].GetByte(), BodyRadius=values[4].GetByte() };
+        var gear=new BattlingGearRules { Id=values[0].GetByte(), ClassBits=values[1].GetByte(), PowerPercent=values[2].GetInt16(), ShotPower=values[3].GetByte(), BodyRadius=values[4].GetByte(),
+            // HP (+2) and the rebalance rule bytes (+0x1b..+0x1f).
+            Hp=values[80].GetUInt16(), BoostHeat=values[81].GetByte(), RampRise=values[82].GetByte(), RampFall=values[83].GetByte(), ShotHeatEighths=values[84].GetByte(), KnockDownLoad=values[85].GetByte() };
         for (int state=0;state<BattlingGearRules.ComboStates;state++)
         {
             gear.MoveDamage[state]=values[5+state].GetByte();
@@ -167,11 +173,12 @@ public static class BattlingFighterContracts
         var schema=root.GetProperty("schema");
         Schema(schema.GetProperty("fighter"),fields.ConvertAll(static field=>field.Name),"fighter");
         Schema(schema.GetProperty("globals"),globals.ConvertAll(static global=>global.Name),"global");
-        if (schema.GetProperty("gear").GetArrayLength()!=80) throw new Exception("The exported Gear schema changed.");
+        if (schema.GetProperty("gear").GetArrayLength()!=86) throw new Exception("The exported Gear schema changed.");
 
         var octant=new short[BattlingArctangent.OctantEntries]; int entry=0;
         foreach (var value in root.GetProperty("octant").EnumerateArray()) octant[entry++]=value.GetInt16();
-        var tables=new BattlingFighterTables(new BattlingArctangent(octant),Bytes(root.GetProperty("digital_x")),Bytes(root.GetProperty("digital_y")),Bytes(root.GetProperty("combo_tree")));
+        var tables=new BattlingFighterTables(new BattlingArctangent(octant),Bytes(root.GetProperty("digital_x")),Bytes(root.GetProperty("digital_y")),Bytes(root.GetProperty("combo_tree")))
+        { Rebalanced=root.TryGetProperty("rebalanced",out var rebalanced) && rebalanced.GetBoolean() };
         var terrains=new List<BattlingTerrain>();
         foreach (var cells in root.GetProperty("terrains").EnumerateArray())
         {

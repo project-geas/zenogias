@@ -65,6 +65,7 @@ internal static class FieldRigNoWriteContracts
         Check(!rigs.TryWriteRecordFrame(1,1,ref retained),"Second missing read reported write");
         Check(retained==sentinels[1],"Missing read used cached prior matrix instead of leaving current caller value");
         if(stoppedPath!=null)checks+=StoppedBirth(disc,stoppedPath);
+        checks+=FreedSlotBirth(disc);
         Console.WriteLine($"FIELD_RIG_NO_WRITE checks={checks} original_asset=rig1 PASS");
     }
     private sealed class MissingSource: IFieldParticleSource
@@ -77,6 +78,42 @@ internal static class FieldRigNoWriteContracts
         public GteMatrix WholeMatrix(int actor)=>new(4096,0,0,0,4096,0,0,0,4096,0,0,0);
         public GteMatrix RigRecordFrame(int slot,int record){MissingCalls++;throw new GearProgramException("Explicit unit empty rig has no known matrix");}
         public GteMatrix? RigRecordFrameIfWritten(int slot,int record){MissingCalls++;return null;}
+    }
+    private readonly record struct ParticleRecord(int X,int Y,int Z,int Vx,int Vy,int Vz,int Life);
+    private sealed class RigSource: IFieldParticleSource
+    {
+        public GteMatrix? Frame;public uint Seed=0x12345678;
+        public int Random(){Seed=unchecked(Seed*0x41c64e6d+0x3039);return(int)(Seed>>16&0x7fff);}
+        public Fixed3 EntityPosition(int actor)=>default;
+        public int EntityFacing(int actor)=>0;
+        public int EntityScale(int actor)=>0x1000;
+        public GteMatrix WholeMatrix(int actor)=>new(4096,0,0,0,4096,0,0,0,4096,0,0,0);
+        public GteMatrix RigRecordFrame(int slot,int record)=>Frame??throw new GearProgramException("Explicit unit empty rig has no known matrix");
+        public GteMatrix? RigRecordFrameIfWritten(int slot,int record)=>Frame;
+    }
+    internal static int FreedSlotBirth(XenoDisc disc)
+    {
+        int checks=0;void Check(bool v,string why){checks++;if(!v)throw new InvalidOperationException(why);}
+        byte[] overlay=XenoDisc.Unpack(disc.DirectoryFile(FieldVram.OverlayDirectory,FieldVram.OverlayFile));
+        // Once a birth has written sp+0x30, a birth on a freed rig slot turns by that rotation about the origin: the same
+        // particle as a birth whose rig wrote that rotation with no translation.
+        var rotation=new GteMatrix(0,-4096,0,4096,0,0,0,0,4096,300,-200,100);
+        ParticleRecord Born(GteMatrix? second)
+        {
+            var source=new RigSource{Frame=rotation};var groups=new FieldParticleGroups(overlay);var templates=new FieldParticles();
+            var b=templates.Bank[0];b.Count=2;b.Flags=0x10;b.Rig=1;b.Bone=0;b.EmissionTicks=5;b.StartX=40;b.StartY=-8;b.StartZ=16;
+            int group=groups.Start(14,templates);var running=groups.Group[group]!;
+            var first=running.Particles[0][0];first.Live=1;first.Birth=1;first.Life=20;first.Vx=7;first.Vy=0;first.Vz=0;
+            var view=new FieldParticleView(new(4096,0,0,0,4096,0,0,0,4096,0,0,0),0,0,0x100,0,0,0);
+            groups.Frame(source,view);
+            source.Frame=second;
+            var p=running.Particles[0][1];p.Live=1;p.Birth=1;p.Life=20;p.X=12;p.Y=23;p.Z=34;p.Vx=1;p.Vy=2;p.Vz=3;
+            groups.Frame(source,view);
+            return new(p.X,p.Y,p.Z,p.Vx,p.Vy,p.Vz,p.Life);
+        }
+        Check(Born(null)==Born(rotation with{TX=0,TY=0,TZ=0}),"Freed-slot birth did not turn by the last birth's rotation about the origin");
+        Check(Born(null)!=Born(rotation),"Freed-slot check cannot tell the origin from the rig's translation");
+        return checks;
     }
     private static int StoppedBirth(XenoDisc disc,string path)
     {

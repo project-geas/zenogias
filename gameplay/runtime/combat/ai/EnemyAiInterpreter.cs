@@ -59,7 +59,7 @@ public sealed partial class EnemyAiInterpreter
     /// <summary>b | c &lt;&lt; 8: the 16-bit literal commands 05/29 and clauses 82/84/86/8c/90 read.</summary>
     public int Literal => B | C << 8;
 
-    private int Byte(int offset)
+    internal int Byte(int offset)
     {
         int at = Pc + offset;
         if ((uint)at >= (uint)Code.Length) throw Error("instruction runs past the end of the AI file");

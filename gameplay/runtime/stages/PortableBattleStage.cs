@@ -416,6 +416,10 @@ public sealed partial class PortableBattleStage : IDisposable
                 MaxFuel: rec.Gear.MaxFuel,
                 Readiness: slot.Filled ? slot.Readiness : 0,
                 SavedReadiness: slot.Filled ? slot.ReadinessSaved : 0,
+                // 80075e48..80075e88: the idle gauge's colour row reads the entity's +7ch, +84h and +86h; the rebalanced
+                // program also ORs in a mounted entity's Gear +82h (80075e4c -> 8009cc08).
+                Status7c: rec.Status7c, Status84: rec.Status84, Status86: rec.Status86,
+                GearStatus82: Encounter.State.Program.GaugeReadsGearStatus && rec.Mounted ? rec.Gear.Status82 : 0,
                 State: ringOpen ? 1 : 0,
                 Commanding: ringOpen);
         }

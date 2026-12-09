@@ -21,6 +21,7 @@ public sealed partial class PortableBattleStage
     private int _pressedPad;
     private bool _eventDialogueOpen;
     private byte[]? _battleFaces;
+    private EventOverlayVariants? _eventOverlay;
     private readonly PsxVram _dialogueVram = new();
     private readonly FieldDialogueWindows _dialogueWindows = new();
     private readonly FieldWindowFrame _dialogueFrame = new();
@@ -38,6 +39,7 @@ public sealed partial class PortableBattleStage
         _kernelNames = XenoNames.Load(disc);
         _windowPackets = new FieldWindowPackets(_fieldOverlay);
         _dialogueWindows.SpeedOverride = FieldTextWindow.ReadSpeedOverride(disc.Executable());
+        _dialogueWindows.ConfirmFillsText = true;
         var font = XenoFont.Load(disc);
         var systemText = XenoDisc.Unpack(disc.DirectoryFile(1, 5));
         var nameCodes = new XenoNameCodes(ResourceContainer.Split(systemText)[27], font.Lead);
@@ -139,9 +141,12 @@ public sealed partial class PortableBattleStage
                 }
 
                 // 801e6ce8: width 12 per column + 18h (+40h with a portrait), 13 per line + 14h; x 7fffh centres it
-                // (a0h - width / 2), y 7fffh puts it at 10h, or 8ch with flag 4.
+                // (a0h - width / 2), y 7fffh puts it at 10h, or 8ch with flag 4. Perfect Works Build's overlay counts the
+                // width in text columns and keeps the line count, which it writes back to the style.
                 var (cols, messageLines) = XenoText.WindowCells(stage.Encounter.EventMessages, message);
-                var measure = style.Measure(cols, messageLines, true, face);
+                bool columnDialogue = (stage._eventOverlay ??= EventOverlayVariants.Read(stage._disc)).ColumnDialogue;
+                var measure = style.Measure(cols, messageLines, true, face, columnDialogue);
+                if (columnDialogue) stage.Encounter.State.Script!.Dialogue = style with { Height = measure.Lines };
                 int boxW = measure.Width, lines = measure.Lines;
                 int cellW = Math.Max(1, (boxW - 16) / 4);
                 int x = style.X == 32767 ? 160 - boxW / 2 : (int)style.X;

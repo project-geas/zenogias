@@ -595,7 +595,8 @@ public sealed class BattlingMenu
     {
         if (Port==0 && (_pad.Pressed0&0x40)!=0) { Chosen&=~1; Events.Add(new(BattlingMenuEventKind.ReleaseGear,0)); Sound(0x22); }
         if ((Chosen&1)!=0) return;
-        bool same=FirstCursor==SecondCursor;
+        // The rebalanced program jumps past the test (80080358): both players may take the same Gear.
+        bool same=FirstCursor==SecondCursor || _program.Rebalanced;
         do FirstCursor=Step(FirstCursor,Gears.Count-1,3);
         while (FirstCursor==SecondCursor && (_held&1)==0 && !same);
         if (Port!=0 || (_pad.Pressed0&0x20)==0) return;
@@ -612,7 +613,8 @@ public sealed class BattlingMenu
             Chosen&=~2;
         }
         if ((Chosen&2)!=0) return;
-        bool same=FirstCursor==SecondCursor;
+        // The rebalanced program jumps past the test (800804d0).
+        bool same=FirstCursor==SecondCursor || _program.Rebalanced;
         do SecondCursor=Step(SecondCursor,Gears.Count-1,3);
         while (FirstCursor==SecondCursor && (_held&1)==0 && !same);
         if ((_pressed&0x20)==0) return;
@@ -749,7 +751,8 @@ public sealed class BattlingMenu
     public void Open()
     {
         Events.Clear(); Events.Add(new(BattlingMenuEventKind.StopSounds));
-        Current=-1; Go(Main); Menus[Main].Cursor=0; Menus[Versus].Cursor=0;
+        // The rebalanced program keeps the versus record's cursor (800916ae is no longer cleared at 80080a04).
+        Current=-1; Go(Main); Menus[Main].Cursor=0; if (!_program.Rebalanced) Menus[Versus].Cursor=0;
         GameKind=0; Backdrop=0; ClearHelp(); Start=0; PicturesLoaded=0;
     }
 }

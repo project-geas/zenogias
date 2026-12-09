@@ -538,6 +538,8 @@ public static class BattlingAttackRules
     /// </summary>
     public static void HitResolution(BattlingFighter victim, BattlingMatchState match)
     {
+        // The rebalanced program also seeds the largest damage with c0000000h on every projectile pass (80075be0); it is
+        // read only when a hit counted, and a counted hit has set it, so it is not kept.
         var opponent=victim.Opponent;
         var top=victim.BodyTop; int topW=victim.BodyTopW; var bottom=victim.BodyBottom; int bottomW=victim.BodyBottomW;
         int radius=victim.Body.Gear.HurtRadius;
@@ -564,10 +566,30 @@ public static class BattlingAttackRules
             if (!hit) continue;
             victim.HitFlash=0xff; victim.Marks|=M.GuardedHit;
             int damage=shot.Power;
-            int angle=unchecked(match.Tables.Arctangent.Atan2(shot.Velocity.X,shot.Velocity.Z)-victim.Facing)&0xfff;
-            if ((uint)(angle-0x601)<0x3ff) { damage*=2; reaction=3; match.Record(BattlingPresentationKind.GearSound,victim.Index,in hitAt,0xc,1); }
-            else if ((victim.Flags&F.Guarding)!=0) { match.Record(BattlingPresentationKind.GearSound,victim.Index,in hitAt,0xf,1); victim.HitFlash=0x80; damage/=2; }
-            else match.Record(BattlingPresentationKind.GearSound,victim.Index,in hitAt,0xc,1);
+            if (match.Tables.Rebalanced)
+            {
+                // The rebalanced 80075db0..80075e4c: a downed victim takes the power without a sound, the facing or the
+                // guard; otherwise a hit from behind is half as much again (reaction 3) and the guard still halves it,
+                // rounding by the power's sign.
+                if (victim.Locomotion!=BattlingLocomotion.Down)
+                {
+                    int angle=unchecked(match.Tables.Arctangent.Atan2(shot.Velocity.X,shot.Velocity.Z)-victim.Facing)&0xfff;
+                    if ((uint)(angle-0x601)<0x3ff) { damage=unchecked((damage>>1)+damage); reaction=3; }
+                    if ((victim.Flags&F.Guarding)!=0)
+                    {
+                        match.Record(BattlingPresentationKind.GearSound,victim.Index,in hitAt,0xf,1);
+                        damage=unchecked(damage+(shot.Power<0?1:0))>>1; victim.HitFlash=0x80;
+                    }
+                    else match.Record(BattlingPresentationKind.GearSound,victim.Index,in hitAt,0xc,1);
+                }
+            }
+            else
+            {
+                int angle=unchecked(match.Tables.Arctangent.Atan2(shot.Velocity.X,shot.Velocity.Z)-victim.Facing)&0xfff;
+                if ((uint)(angle-0x601)<0x3ff) { damage*=2; reaction=3; match.Record(BattlingPresentationKind.GearSound,victim.Index,in hitAt,0xc,1); }
+                else if ((victim.Flags&F.Guarding)!=0) { match.Record(BattlingPresentationKind.GearSound,victim.Index,in hitAt,0xf,1); victim.HitFlash=0x80; damage/=2; }
+                else match.Record(BattlingPresentationKind.GearSound,victim.Index,in hitAt,0xc,1);
+            }
             int stagger=unchecked(damage*2)/3;
             victim.Stagger=unchecked(victim.Stagger+stagger); victim.StaggerLoad=(short)(victim.StaggerLoad+stagger);
             victim.LastHit=hitAt;
@@ -605,7 +627,15 @@ public static class BattlingAttackRules
             opponent.Flags&=~F.VolumeOpen;
             hitAt.X=match.HitX; hitAt.Z=match.HitZ;
             int damage;
-            if ((victim.Flags&F.Guarding)!=0)
+            bool rebalanced=match.Tables.Rebalanced;
+            if (rebalanced)
+            {
+                // The rebalanced 8007615c..800761b4: the melee mark for the next reaction; a downed victim takes 4/5 of
+                // the volume's damage, written back to the volume, and no guard.
+                victim.MeleeHit=1;
+                if (victim.Locomotion==BattlingLocomotion.Down) volume.Damage=(byte)((volume.Damage*0xcccccccdUL)>>32);
+            }
+            if ((victim.Flags&F.Guarding)!=0 && !(rebalanced && victim.Locomotion==BattlingLocomotion.Down))
             {
                 match.Record(BattlingPresentationKind.GearSound,victim.Index,in hitAt,0xf,1);
                 match.HitLight=hitAt; match.HitLightLevel=4;
@@ -618,9 +648,15 @@ public static class BattlingAttackRules
                 match.HitLight=hitAt; match.HitLightLevel=0x10;
                 victim.HitFlash=0xff; victim.Marks&=~M.GuardedHit; damage=volume.Damage;
             }
-            victim.HitStun=(short)damage;
             int stagger=damage*6/5;
-            victim.StaggerLoad=(short)(victim.StaggerLoad+stagger); victim.Stagger=unchecked(victim.Stagger+stagger);
+            victim.StaggerLoad=(short)(victim.StaggerLoad+stagger);
+            if (rebalanced)
+            {
+                // The rebalanced 80076288..80076298: the stun is the new counter, and the counter is stored as a halfword.
+                int counter=unchecked(victim.Stagger+stagger);
+                victim.HitStun=(short)counter; victim.Stagger=(int)((uint)victim.Stagger&0xffff0000u|(uint)counter&0xffff);
+            }
+            else { victim.HitStun=(short)damage; victim.Stagger=unchecked(victim.Stagger+stagger); }
             victim.LastHit=hitAt;
             if (damage!=0) hits++;
             if (most<damage) { worst=volume.Start; most=damage; reaction=volume.Kind; }

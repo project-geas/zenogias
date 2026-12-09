@@ -58,6 +58,8 @@ public sealed class FieldTextWindow
     public byte Speed = 1, FrameSpeed = 1, SavedSpeed, Stop, EndPending, Mark, Highlight = 0xff;
     /// <summary>Optional constant characters-per-frame override read from patched boot executables (80034964: ori $v0, $zero, N).</summary>
     public byte? SpeedOverride;
+    /// <summary>Not retail: a confirm while the page types writes the rest of the page at once (<see cref="FillPage"/>).</summary>
+    public bool Filling;
 
     /// <summary>80034964 in the boot executable: retail holds <c>lbu $v0, 0x68($s0)</c> (92020068); fast/instant text patches
     /// replace it with <c>ori $v0, $zero, N</c> (340200NN).</summary>
@@ -148,6 +150,14 @@ public sealed class FieldTextWindow
         if ((Flags & 0x200) != 0) { Timer = 0; EndPending = 0; Flags &= 0xfdff; }
     }
 
+    /// <summary>Not retail (the player's "confirm fills the text" option): while the message types and has not stopped,
+    /// the rest of the page is written in this frame; pauses inside the page (0f 00, the per-character delay) are skipped.
+    /// The page's own stops (end, key wait, page break) and a timed close still stop it.</summary>
+    public void FillPage()
+    {
+        if ((Flags & 4) != 0 && (Flags & 0x48) == 0) Filling = true;
+    }
+
     /// <summary>80034614: with no timer running the message ends (+0x6c = 0, +0x10 keeps only bit 2).</summary>
     public void EndIfIdle()
     {
@@ -180,7 +190,7 @@ public sealed class FieldTextWindow
             Cursor = Queue.Dequeue();
             Flags = (ushort)((Flags & 2) | 0x24);
             if (SavedSpeed != 0) { Speed = SavedSpeed; SavedSpeed = 0; }
-            DelayReload = 0; Delay = 0; FrameSpeed = Speed;
+            DelayReload = 0; Delay = 0; FrameSpeed = Speed; Filling = false;
         }
         int baseSpeed = SpeedOverride ?? Speed;
         FrameSpeed = (byte)((Flags & 0x100) != 0 ? Math.Min(255, baseSpeed * 3) : baseSpeed);
@@ -199,12 +209,21 @@ public sealed class FieldTextWindow
         else
         {
             Delay = DelayReload;
-            if ((Flags & 0x58) == 0)
+            for (int steps = 0; (Flags & 0x58) == 0 && steps < (Filling ? 256 : 1); steps++)
             {
+                int line = Line;
                 Step(source);
-                // 80034d58..80034d74: LoadImage(line[+2] + 0x50, raster): the strip of the line now written.
+                // 80034d58..80034d74: LoadImage(line[+2] + 0x50, raster): the strip of the line now written. The raster holds
+                // two lines' planes, so a line is uploaded only by its own step: a strip loaded again after the next line's
+                // first glyphs went into the raster would carry them into the line two above.
                 if (sink != null && Rasterized && Line < Slots.Length) sink.Upload(VramX, Slots[Line].RectY, RowWords, 13, Raster);
+                if (!Filling || (Flags & 4) == 0 || EndPending != 0) break;
+                // A window that scrolls (+0x10 bit 0) moves its lines up with each new one: the fill stops there.
+                if ((Flags & 1) != 0 && line != Line) { Filling = false; break; }
+                if (Timer != 0) { if ((Flags & 0x200) != 0) break; Timer = 0; }
+                Delay = 0;
             }
+            if ((Flags & 0x48) != 0 || (Flags & 4) == 0) Filling = false;
         }
         if (Timer != 0 && --Timer == -1) Flags &= 0xffef;
         Flags &= 0xfeff;
